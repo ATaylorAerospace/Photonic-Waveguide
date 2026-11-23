@@ -26,7 +26,7 @@ class ModeSolverInput(BaseModel):
     cladding_material: str = Field(default="SiO2", description="Cladding material: SiO2, Air, SiN")
     wavelength_nm: float = Field(default=DEFAULT_WAVELENGTH_NM, gt=0, allow_inf_nan=False, description="Operating wavelength in nm")
     polarization: str = Field(default=DEFAULT_POLARIZATION, pattern="^(TE|TM)$", description="TE or TM polarization")
-    num_modes: int = Field(default=1, ge=1, le=10, description="Number of modes to solve")
+    num_modes: int = Field(default=1, ge=1, le=10, description="Minimum number of modes to solve for")
     grid_step_um: float = Field(
         default=DEFAULT_GRID_STEP_UM, ge=0.005, le=0.2, allow_inf_nan=False,
         description="Finite-difference grid step in microns; solve time scales roughly with 1/step^2",
@@ -61,7 +61,7 @@ class ModeSolverInput(BaseModel):
 
 class ModeSolverOutput(BaseModel):
     """Output from the solve_waveguide_mode tool."""
-    n_eff: float = Field(description="Effective refractive index of the selected mode")
+    n_eff: float = Field(description="Effective refractive index of the lowest-order mode of the requested polarization")
     confinement_factor: float = Field(description="Optical confinement factor (0 to 1)")
     mfd_um: float = Field(description="Mode field diameter in microns at 1/e² intensity")
     group_index: float | None = Field(
@@ -99,7 +99,7 @@ class InverseDesignInput(BaseModel):
     width_range_um: tuple[float, float] = Field(default=DEFAULT_WIDTH_RANGE_UM, description="Width search bounds in µm")
     height_range_nm: tuple[float, float] = Field(default=DEFAULT_HEIGHT_RANGE_NM, description="Height search bounds in nm")
     max_iterations: int = Field(default=DEFAULT_MAX_ITERATIONS, ge=1, le=5000, description="Max optimization iterations")
-    learning_rate: float = Field(default=DEFAULT_LEARNING_RATE, gt=0, allow_inf_nan=False, description="Gradient descent learning rate")
+    learning_rate: float = Field(default=DEFAULT_LEARNING_RATE, gt=0, allow_inf_nan=False, description="Largest step per iteration, as a fraction of the search range")
 
     @model_validator(mode="after")
     def _target_within_model_range(self):
@@ -142,7 +142,7 @@ class MaskGenInput(BaseModel):
     """Input parameters for the generate_mask tool."""
     width_um: float = Field(..., gt=0, allow_inf_nan=False, description="Waveguide width in microns")
     height_nm: float = Field(..., gt=0, allow_inf_nan=False, description="Waveguide height in nm (stored as metadata)")
-    length_mm: float = Field(..., gt=0, allow_inf_nan=False, description="Total waveguide length in mm")
+    length_mm: float = Field(..., gt=0, allow_inf_nan=False, description="Length of the straight waveguide section in mm (I/O structures add to it)")
     io_type: str = Field(default="edge_coupler", pattern="^(edge_coupler|grating_coupler)$")
     taper_length_um: float = Field(default=DEFAULT_TAPER_LENGTH_UM, gt=0, allow_inf_nan=False, description="Taper length in microns")
     layer: tuple[int, int] = Field(default=DEFAULT_LAYER, description="GDS layer and datatype")
@@ -159,7 +159,7 @@ class MaskGenOutput(BaseModel):
     """Output from the generate_mask tool."""
     gds_file_path: str = Field(description="Path to the generated GDSII file")
     cell_name: str = Field(description="Top-level cell name")
-    total_length_um: float = Field(description="Total physical length in microns")
+    total_length_um: float = Field(description="End-to-end layout length in microns, including tapers or couplers")
     bounding_box: tuple[tuple[float, float], tuple[float, float]] = Field(
         description="Bounding box as ((x_min, y_min), (x_max, y_max)) in µm"
     )

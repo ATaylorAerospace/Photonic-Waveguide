@@ -1,6 +1,6 @@
 """DynamoDB simulation cache for the MCP physics server.
 
-Provides sub-10ms point lookups to prevent redundant eigenmode expansions,
+Provides sub-10ms point lookups to prevent redundant eigenmode solves,
 inverse design runs, and mask generation. Before running an expensive physics
 calculation, the MCP server checks this cache for a matching geometry hash.
 

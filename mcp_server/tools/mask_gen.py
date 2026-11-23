@@ -12,6 +12,8 @@ from mcp_server.schemas.waveguide import MaskGenInput, MaskGenOutput
 # gdsfactory builds every component into one process-global layout, which is
 # not safe to mutate from the MCP server's concurrent worker threads.
 _LAYOUT_LOCK = threading.Lock()
+# Width the inverse tapers narrow to at each facet.
+EDGE_COUPLER_TIP_WIDTH_UM = 0.2
 
 
 def _ensure_pdk() -> None:
@@ -60,6 +62,11 @@ class MaskGenerator:
         try:
             xs = gf.cross_section.cross_section(width=params.width_um, layer=params.layer)
             length_um = params.length_mm * 1000.0
+            # The core height is not a mask dimension (the film thickness sets
+            # it), so it travels with the layout as cell metadata.
+            c.info["height_nm"] = params.height_nm
+            c.info["width_um"] = params.width_um
+            c.info["io_type"] = params.io_type
 
             straight = gf.components.straight(length=length_um, cross_section=xs)
             straight_ref = c.add_ref(straight)
@@ -76,10 +83,13 @@ class MaskGenerator:
                     gc_ref = c.add_ref(gc)
                     gc_ref.connect("o1", straight_ref.ports[port_name])
             else:
-                # Edge coupler: inverse tapers down to a 0.2 um tip at each facet.
+                # Edge coupler: inverse tapers down to a narrow tip at each
+                # facet. A core already narrower than the tip keeps its width
+                # instead of flaring out towards the facet.
+                tip_width = min(EDGE_COUPLER_TIP_WIDTH_UM, params.width_um)
                 taper_in = gf.components.taper(
                     length=params.taper_length_um,
-                    width1=0.2,
+                    width1=tip_width,
                     width2=params.width_um,
                     layer=params.layer,
                 )
@@ -89,7 +99,7 @@ class MaskGenerator:
                 taper_out = gf.components.taper(
                     length=params.taper_length_um,
                     width1=params.width_um,
-                    width2=0.2,
+                    width2=tip_width,
                     layer=params.layer,
                 )
                 taper_out_ref = c.add_ref(taper_out)

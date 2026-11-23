@@ -34,6 +34,9 @@ def query_dataset(
 
     Uses S3 Tables with predicate pushdown when available — filters are evaluated
     at the storage layer so only matching rows are read into memory.
+
+    `filters` maps column names to the exact value to match; a column that does
+    not exist in the dataset is an error rather than being ignored.
     """
     read_columns = (
         list(dict.fromkeys([*columns, group_by]))
@@ -68,9 +71,14 @@ def query_dataset(
         logger.warning("S3 Tables query failed (%s); falling back to local dataset.", e)
     df = _load_dataset()
     if filters:
+        unknown = [col for col in filters if col not in df.columns]
+        if unknown:
+            # Skipping them would hand back unfiltered rows as if they matched.
+            raise ValueError(
+                f"Unknown filter column(s) {unknown}. Available columns: {list(df.columns)}"
+            )
         for col, val in filters.items():
-            if col in df.columns:
-                df = df[df[col] == val]
+            df = df[df[col] == val]
     if read_columns:
         df = df[[c for c in read_columns if c in df.columns]]
     if group_by and group_by in df.columns:

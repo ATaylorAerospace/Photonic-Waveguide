@@ -16,6 +16,10 @@ _MODE_LABEL = {"TE": "qTE", "TM": "qTM"}
 _DOMINANT_FIELD = {"TE": "Ex", "TM": "Ey"}
 # Wavelength step for the finite-difference dn_eff/dλ in the group index.
 _GROUP_INDEX_DELTA_UM = 0.001
+# How many of the lowest-order modes to solve for, in turn, while looking for
+# the requested polarization. Wide cores carry several higher-order TE modes
+# above the first TM mode, so two modes are not always enough.
+_MODE_SEARCH_SIZES = (2, 6, 10)
 
 
 class WaveguideSolver:
@@ -54,21 +58,24 @@ class WaveguideSolver:
         """Solve and return (solver, index of the lowest-order mode of this polarization).
 
         Modes come back sorted by n_eff, so index 0 is simply the fundamental
-        mode (normally quasi-TE); a TM request has to look further down the list.
+        mode (normally quasi-TE); a TM request has to look further down the
+        list. The search widens to more modes only when the polarization is
+        not among those already solved, since every extra mode costs time.
         """
-        solver = ms.ModeSolverFullyVectorial(max(num_modes, 2))
-        solver.solve(structure)
         wanted = _MODE_LABEL[polarization]
-        for index, (label, _) in enumerate(solver.mode_types):
-            if label == wanted:
-                return solver, index
+        first = max(num_modes, _MODE_SEARCH_SIZES[0])
+        for n_modes in (first, *(n for n in _MODE_SEARCH_SIZES if n > first)):
+            solver = ms.ModeSolverFullyVectorial(n_modes)
+            solver.solve(structure)
+            for index, (label, _) in enumerate(solver.mode_types):
+                if label == wanted:
+                    return solver, index
         raise ValueError(
-            f"No {polarization} mode among the {len(solver.mode_types)} lowest-order "
-            f"modes of this geometry; increase num_modes"
+            f"No {polarization} mode among the {n_modes} lowest-order modes of this geometry"
         )
 
     def _group_index(self, params: ModeSolverInput, wl_um: float, n_eff: float,
-                     n_core: float, n_clad: float) -> float:
+                     n_core: float, n_clad: float, num_modes: int) -> float:
         """n_g = n_eff - λ dn_eff/dλ from a second solve at λ + 1 nm.
 
         This second eigen-solve costs as much as the first; warm-starting it
@@ -76,8 +83,9 @@ class WaveguideSolver:
         faster, so it is simply skipped when the caller does not need n_g.
         """
         structure_plus = self._build_structure(params, wl_um + _GROUP_INDEX_DELTA_UM, n_core, n_clad)
+        # Start from the mode count that located the mode at the centre wavelength.
         solver_plus, index_plus = self._solve_polarized(
-            structure_plus, params.polarization, params.num_modes
+            structure_plus, params.polarization, num_modes
         )
         n_eff_plus = float(np.real(solver_plus.n_effs[index_plus]))
         dn_dwl = (n_eff_plus - n_eff) / _GROUP_INDEX_DELTA_UM
@@ -94,6 +102,14 @@ class WaveguideSolver:
         structure = self._build_structure(params, wl_um, n_core, n_clad)
         solver, index = self._solve_polarized(structure, params.polarization, params.num_modes)
         n_eff = float(np.real(solver.n_effs[index]))
+        if n_eff <= n_clad:
+            # The eigen-solver always returns something: below the cladding
+            # index it is a mode of the simulation window, not of the waveguide.
+            raise ValueError(
+                f"No guided {params.polarization} mode: the best candidate has "
+                f"n_eff={n_eff:.4f}, not above the cladding index {n_clad} "
+                f"(the core is too small to confine light at {params.wavelength_nm:g} nm)"
+            )
         te_fraction = float(solver.fraction_te[index])
 
         intensity = np.abs(solver.modes[index].fields[_DOMINANT_FIELD[params.polarization]]) ** 2
@@ -120,7 +136,7 @@ class WaveguideSolver:
         mfd_um = float(np.sqrt(x_extent * y_extent))
 
         group_index = (
-            self._group_index(params, wl_um, n_eff, n_core, n_clad)
+            self._group_index(params, wl_um, n_eff, n_core, n_clad, len(solver.mode_types))
             if params.include_group_index else None
         )
 

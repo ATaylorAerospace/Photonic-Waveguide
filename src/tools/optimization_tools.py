@@ -12,8 +12,9 @@ def optimize_design(
 ) -> dict:
     """Optimize waveguide geometry using gradient-based inverse design via JAX autodiff.
 
-    Uses automatic differentiation to find the optimal width and height
-    that achieve the target metric value.
+    Uses automatic differentiation on an analytic effective-index model to find
+    a width and height that achieve the target metric value. The result's
+    `converged` flag is False when the target could not be reached.
     """
     return call_mcp_tool("optimize_waveguide", {
         "target_metric": target_metric, "target_value": target_value,
