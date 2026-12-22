@@ -22,6 +22,7 @@ models/*.metrics.json
 output/
 data/parquet_cache/
 data/*.csv
+data/generated/
 
 # Environment
 .env

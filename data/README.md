@@ -69,6 +69,33 @@ Categorical values in the data: `deposition_method` LPCVD / PECVD / Sputtering,
 > `python -m src.models.train` prints the score and `predict_loss` reports it with every
 > prediction.
 
+### Regenerating the dataset
+
+Because the published values carry no signal, `generate_dataset.py` rebuilds the dataset with
+the same 25 columns and category values but with the performance columns derived from the
+inputs: effective index and confinement from an effective-index model of the core, scattering
+from sidewall roughness, absorption from the deposition method and anneal, bend loss from the
+bend radius, and insertion loss from propagation loss, length and the coupling efficiencies.
+Each of its 72 batches has one fabrication recipe, and every row is labelled `Synthetic`.
+
+```bash
+python generate_dataset.py                 # 90,000 rows -> generated/SiN-photonic-waveguide-loss-efficiency.csv
+python validate_dataset.py generated/SiN-photonic-waveguide-loss-efficiency.csv
+```
+
+`validate_dataset.py` runs 30 checks (layout, category values, physical consistency, expected
+trends, and that the code's own model can learn from the data) and exits non-zero if any
+fails. The generated data passes all 30 with a held-out R² of about 0.74; the currently
+published file passes 15. To publish, upload the generated CSV under the same filename and
+update the dataset card:
+
+```bash
+hf auth login
+hf upload Taylor658/SiN-photonic-waveguide-loss-efficiency \
+  generated/SiN-photonic-waveguide-loss-efficiency.csv SiN-photonic-waveguide-loss-efficiency.csv \
+  --repo-type dataset
+```
+
 If the `datasets` download fails behind a proxy that blocks Hugging Face's Xet storage host,
 run it with `HF_HUB_DISABLE_XET=1` to use plain HTTPS.
 
