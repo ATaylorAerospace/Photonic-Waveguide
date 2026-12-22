@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<!--
+  Source for docs/silnitride.png, the README banner.
+  Render with: python scripts/render_banner.py
+  Keep this in step with the architecture: it is the picture of what the
+  code actually does today.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SiN Photonic Waveguide MCP Agent</title>
+<style>
+  :root {
+    --bg: #0b1220; --panel: #121c30; --panel-2: #0f172a; --line: #24334f;
+    --text: #e6edf7; --muted: #9fb0c8; --faint: #6b7d99;
+    --teal: #2dd4bf; --amber: #fbbf24; --violet: #a78bfa; --rose: #fb7185; --sky: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; }
+  body {
+    font-family: "Inter", "DejaVu Sans", system-ui, sans-serif; color: var(--text);
+    background:
+      radial-gradient(1200px 500px at 85% -10%, rgba(45,212,191,0.14), transparent 60%),
+      radial-gradient(900px 500px at 5% 110%, rgba(167,139,250,0.16), transparent 60%),
+      var(--bg);
+    position: relative;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: linear-gradient(180deg, rgba(0,0,0,0.8), rgba(0,0,0,0.15));
+  }
+  header { position: absolute; left: 56px; top: 44px; right: 56px; display: flex; justify-content: space-between; align-items: flex-end; }
+  h1 { font-size: 42px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+  h1 span { color: var(--teal); }
+  .sub { margin-top: 10px; font-size: 18px; color: var(--muted); max-width: 820px; line-height: 1.4; }
+  .badges { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; max-width: 520px; }
+  .badge { font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: rgba(255,255,255,0.03); }
+  .badge.on { color: var(--teal); border-color: rgba(45,212,191,0.45); }
+
+  .flow { position: absolute; left: 56px; right: 56px; top: 190px; display: grid; grid-template-columns: 1fr 44px 1.25fr 44px 1fr; gap: 0; align-items: stretch; }
+  .panel { background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0)) , var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px 22px; min-height: 460px; display: flex; flex-direction: column; }
+  .panel h2 { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); font-weight: 700; }
+  .panel h3 { font-size: 22px; font-weight: 700; margin-top: 6px; letter-spacing: -0.01em; }
+  .panel p.lead { color: var(--muted); font-size: 14px; margin-top: 6px; line-height: 1.45; }
+  .arrow { display: flex; align-items: center; justify-content: center; color: var(--faint); }
+  .arrow svg { width: 44px; height: 60px; }
+
+  .card { margin-top: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; }
+  .card .name { font-family: "DejaVu Sans Mono", ui-monospace, monospace; font-size: 15px; font-weight: 700; }
+  .card .via { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .card ul { margin-top: 7px; padding-left: 16px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .card.teal { border-left: 4px solid var(--teal); } .card.teal .name { color: var(--teal); }
+  .card.amber { border-left: 4px solid var(--amber); } .card.amber .name { color: var(--amber); }
+  .card.violet { border-left: 4px solid var(--violet); } .card.violet .name { color: var(--violet); }
+  .card.sky { border-left: 4px solid var(--sky); } .card.sky .name { color: var(--sky); }
+  .card.rose { border-left: 4px solid var(--rose); } .card.rose .name { color: var(--rose); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip { font-family: "DejaVu Sans Mono", ui-monospace, monospace; font-size: 12px; padding: 5px 9px; border-radius: 8px; background: rgba(255,255,255,0.05); border: 1px solid var(--line); color: var(--text); }
+  .chip.agent { color: var(--violet); border-color: rgba(167,139,250,0.45); }
+  .label { font-size: 12px; color: var(--faint); margin-top: 14px; text-transform: uppercase; letter-spacing: 0.1em; font-weight: 700; }
+  .foot { margin-top: auto; padding-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { font-size: 12px; padding: 5px 9px; border-radius: 999px; background: rgba(45,212,191,0.1); border: 1px solid rgba(45,212,191,0.35); color: var(--teal); font-weight: 600; }
+  .pill.amber { background: rgba(251,191,36,0.1); border-color: rgba(251,191,36,0.4); color: var(--amber); }
+
+  .strip { position: absolute; left: 56px; right: 56px; bottom: 40px; height: 150px; display: grid; grid-template-columns: 420px 1fr 420px; gap: 24px; }
+  .mini { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
+  .mini .cap { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .mini .cap b { color: var(--text); font-size: 15px; display: block; margin-bottom: 4px; }
+  .wave { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
+  .wave svg { width: 100%; height: 100%; display: block; }
+  .wave .tag { position: absolute; left: 18px; top: 14px; font-size: 13px; color: var(--muted); }
+  .wave .tag b { color: var(--text); font-size: 15px; display: block; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+<div class="grid"></div>
+
+<header>
+  <div>
+    <h1>SiN Photonic Waveguide <span>MCP Agent</span></h1>
+    <div class="sub">Deterministic physics tools for silicon-nitride waveguide design — eigenmode solving, JAX inverse design and GDSII masks — served over the Model Context Protocol to a Strands agent on Amazon Bedrock.</div>
+  </div>
+  <div class="badges">
+    <span class="badge on">FastMCP · HTTP + bearer token</span>
+    <span class="badge on">Strands Agents SDK</span>
+    <span class="badge">modesolverpy</span>
+    <span class="badge">JAX autodiff</span>
+    <span class="badge">gdsfactory 9</span>
+    <span class="badge">XGBoost</span>
+  </div>
+</header>
+
+<section class="flow">
+  <div class="panel">
+    <h2>Layer 1 · Agent</h2>
+    <h3>Coordinator agent</h3>
+    <p class="lead">Claude on Amazon Bedrock, orchestrated with Strands. Routes each request to a direct tool or a specialist sub-agent.</p>
+    <div class="label">Direct tools</div>
+    <div class="chips">
+      <span class="chip">solve_mode</span><span class="chip">optimize_design</span><span class="chip">generate_foundry_mask</span>
+      <span class="chip">predict_loss</span><span class="chip">query_dataset</span><span class="chip">query_low_loss_waveguides</span>
+      <span class="chip">read_dataset_columns</span><span class="chip">plot_chart</span>
+    </div>
+    <div class="label">Sub-agents as tools</div>
+    <div class="chips">
+      <span class="chip agent">ask_prediction_agent</span><span class="chip agent">ask_optimization_agent</span><span class="chip agent">ask_analysis_agent</span>
+    </div>
+    <div class="foot"><span class="pill">event-loop-safe MCP client</span><span class="pill">one configured Bedrock model</span></div>
+  </div>
+
+  <div class="arrow"><svg viewBox="0 0 44 60"><path d="M4 30h30M24 20l10 10-10 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+  <div class="panel">
+    <h2>Layer 2 · FastMCP physics server</h2>
+    <h3>Three deterministic tools</h3>
+    <div class="card teal">
+      <div class="name">solve_waveguide_mode</div>
+      <div class="via">modesolverpy · fully vectorial finite-difference eigenmodes</div>
+      <ul><li>n_eff, confinement, mode-field diameter, group index</li><li>Lowest-order mode of the <em>requested</em> polarization (qTE / qTM)</li></ul>
+    </div>
+    <div class="card amber">
+      <div class="name">optimize_waveguide</div>
+      <div class="via">JAX autodiff · projected gradient descent compiled as one loop</div>
+      <ul><li>Width and height for a target loss, confinement or coupling</li><li><code>converged</code> flag — unreachable targets are never reported as optima</li></ul>
+    </div>
+    <div class="card violet">
+      <div class="name">generate_mask</div>
+      <div class="via">gdsfactory 9 · GDSII layout</div>
+      <ul><li>Straight guide with inverse-taper edge or grating couplers</li><li>Geometry-hashed filenames; results cached by design</li></ul>
+    </div>
+    <div class="foot"><span class="pill amber">inputs validated before cache lookup</span><span class="pill amber">NumPy 2 / SciPy compat shim for modesolverpy</span></div>
+  </div>
+
+  <div class="arrow"><svg viewBox="0 0 44 60"><path d="M4 30h30M24 20l10 10-10 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+  <div class="panel">
+    <h2>Layer 3 · Storage &amp; ML</h2>
+    <h3>Hybrid data layer</h3>
+    <div class="card sky">
+      <div class="name">DynamoDB simulation cache</div>
+      <ul><li>Geometry-hash keyed, 30-day TTL</li><li>Repeat physics calls return in milliseconds</li></ul>
+    </div>
+    <div class="card sky">
+      <div class="name">S3 Express One Zone · Parquet</div>
+      <ul><li>90K-row dataset, columnar reads with row limits</li><li>Local Parquet / CSV fallback with S3 cool-down</li></ul>
+    </div>
+    <div class="card sky">
+      <div class="name">Glue catalog · S3 Tables</div>
+      <ul><li>SQL over the same Parquet for analysis</li></ul>
+    </div>
+    <div class="card rose">
+      <div class="name">XGBoost fast-pass · KB documents</div>
+      <ul><li>First-pass loss estimates; dataset chunked for a Bedrock Knowledge Base</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="strip">
+  <div class="mini">
+    <svg width="150" height="110" viewBox="0 0 150 110" aria-label="TE0 mode profile">
+      <defs>
+        <radialGradient id="mode" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fff7ae"/><stop offset="25%" stop-color="#fb923c"/>
+          <stop offset="55%" stop-color="#c026d3" stop-opacity="0.85"/><stop offset="100%" stop-color="#1e3a8a" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect x="0" y="0" width="150" height="110" rx="10" fill="#0a1a3a"/>
+      <rect x="0" y="62" width="150" height="48" fill="#13295a"/>
+      <rect x="45" y="40" width="60" height="22" fill="none" stroke="#9fb0c8" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <ellipse cx="75" cy="51" rx="46" ry="26" fill="url(#mode)"/>
+      <text x="8" y="100" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">SiO₂ substrate</text>
+      <text x="142" y="36" text-anchor="end" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">Si₃N₄ core</text>
+    </svg>
+    <div class="cap"><b>TE₀ mode, 1.5 µm × 400 nm SiN / SiO₂</b>|E|² on the solver's cell-centre grid; confinement is the fraction inside the dashed core, MFD the 1/e² extent.</div>
+  </div>
+
+  <div class="wave">
+    <svg viewBox="0 0 700 150" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="glow" x1="0" x2="1"><stop offset="0" stop-color="#2dd4bf" stop-opacity="0.15"/><stop offset="0.5" stop-color="#2dd4bf"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0.15"/></linearGradient>
+      </defs>
+      <path d="M0 95 C 120 95, 140 55, 260 55 S 400 95, 520 95 S 640 55, 700 55" fill="none" stroke="url(#glow)" stroke-width="10" stroke-linecap="round" opacity="0.35"/>
+      <path d="M0 95 C 120 95, 140 55, 260 55 S 400 95, 520 95 S 640 55, 700 55" fill="none" stroke="url(#glow)" stroke-width="3" stroke-linecap="round"/>
+      <path d="M0 110 C 120 110, 140 70, 260 70 S 400 110, 520 110 S 640 70, 700 70" fill="none" stroke="#24334f" stroke-width="1.5"/>
+      <path d="M0 80 C 120 80, 140 40, 260 40 S 400 80, 520 80 S 640 40, 700 40" fill="none" stroke="#24334f" stroke-width="1.5"/>
+    </svg>
+    <div class="tag"><b>Agent → MCP → physics → GDSII</b>Validated inputs · cached results · honest status flags on every answer</div>
+  </div>
+
+  <div class="mini">
+    <svg width="150" height="110" viewBox="0 0 150 110" aria-label="Convergence curve">
+      <rect x="0" y="0" width="150" height="110" rx="10" fill="#0a1a3a"/>
+      <polyline points="14,96 14,14" fill="none" stroke="#6b7d99" stroke-width="1"/>
+      <polyline points="14,96 142,96" fill="none" stroke="#6b7d99" stroke-width="1"/>
+      <polyline points="16,20 24,38 32,52 40,62 48,70 56,76 64,81 72,85 80,88 88,90 96,91.5 104,92.5 112,93.3 120,93.9 128,94.3 136,94.6" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="136" cy="94.6" r="3" fill="#fbbf24"/>
+      <text x="20" y="106" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">iteration</text>
+      <text x="40" y="26" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">squared error</text>
+    </svg>
+    <div class="cap"><b>Inverse design, compiled once per metric</b>Normalised gradient descent on an analytic surrogate; the loss trace is returned sampled, with a converged flag.</div>
+  </div>
+</section>
+</body>
+</html>

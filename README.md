@@ -2,6 +2,7 @@
 
 # 🔬 SiN Photonic Waveguide MCP Agent 🚀
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![CI](https://github.com/ATaylorAerospace/Photonic-Waveguide/actions/workflows/ci.yml/badge.svg)](https://github.com/ATaylorAerospace/Photonic-Waveguide/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
 [![AWS](https://img.shields.io/badge/AWS-Bedrock%20AgentCore-orange.svg)](https://aws.amazon.com/bedrock/)
 [![Dataset](https://img.shields.io/badge/HuggingFace-90K%20rows-yellow.svg)](https://huggingface.co/datasets/Taylor658/SiN-photonic-waveguide-loss-efficiency)
@@ -30,7 +31,7 @@ Designing high-performance silicon nitride photonic waveguides is a complex, ite
 
 **SiN Photonic Waveguide MCP Agent** replaces foundation model fine-tuning with **deterministic physics solvers** served via a FastMCP server, complemented by ML models trained on 90,000 waveguide configurations:
 
-* **🔬 Solve waveguide modes** — compute n_eff, optical confinement, mode field diameter, and group index using fully vectorial eigenmode expansion (modesolverpy) in milliseconds.
+* **🔬 Solve waveguide modes** — compute n_eff, optical confinement, mode field diameter, and group index with a fully vectorial finite-difference eigenmode solver (modesolverpy); repeated geometries are served from the DynamoDB cache in milliseconds.
 * **⚡ Inverse design** — find optimal waveguide geometry via gradient-based optimization using automatic differentiation (JAX), not brute-force search.
 * **🏭 Generate fabrication masks** — produce foundry-ready GDSII layout files automatically using gdsfactory, with inverse-taper edge couplers or grating couplers for I/O.
 * **🔮 Fast-pass ML predictions** — use XGBoost models trained on 90K configurations for instant first-pass propagation loss estimates.
@@ -48,7 +49,7 @@ Designing high-performance silicon nitride photonic waveguides is a complex, ite
 | **Accuracy** | Limited to training data distribution | Exact physics solutions for any configuration |
 | **Optimization** | No true gradient-based inverse design | JAX autodiff finds true global optima |
 | **Fabrication** | No layout output | GDSII files ready for foundry submission |
-| **Compute** | Expensive retraining cycles | Millisecond deterministic calculations |
+| **Compute** | Expensive retraining cycles | Deterministic calculations, cached per geometry |
 | **Explainability** | Black-box predictions | Full mode profiles and convergence history |
 | **Validation** | Cannot verify against wave optics | Every prediction validated against eigenmode expansion |
 
@@ -65,8 +66,8 @@ Designing high-performance silicon nitride photonic waveguides is a complex, ite
 | ⚙️ Optimization Agent | ✅ Live | Inverse design parameter optimization |
 | 📊 Analysis Agent | ✅ Live | Batch statistics and data exploration |
 | 🧪 Physics Tools | ✅ Live | Analytical photonic calculations via MCP server |
-| 📈 Visualization Tools | 🚧 Stub | `plot_chart` returns chart metadata only; rendering not yet implemented |
-| 🧠 Knowledge Base | 🚧 Planned | RAG-based Q&A over waveguide dataset |
+| 📈 Visualization Tools | ✅ Live | `plot_chart` renders bar/line/scatter/histogram PNGs with matplotlib |
+| 🧠 Knowledge Base | 🚧 Ingestion ready | Dataset chunked into Markdown documents and uploaded to S3 for a Bedrock Knowledge Base; KB/agent wiring planned |
 | 💾 Session Memory | 🚧 Planned | Persistent user preferences via AgentCore Memory |
 | 🛡️ Safety Policies | 🚧 Planned | Guardrails for design feasibility and uncertainty |
 
@@ -104,10 +105,12 @@ python data/download_dataset.py
 # Train fast-pass XGBoost models (optional — for first-pass loss estimates)
 python -m src.models.train
 
-# Start the MCP physics server
+# Start the MCP physics server. The token is optional on loopback but
+# required before exposing the server; the agent reads the same variable.
+export MCP_SERVER_TOKEN=$(python -c "import secrets; print(secrets.token_hex(24))")
 python -m mcp_server.server
 
-# In a separate terminal — run the agent
+# In a separate terminal (same MCP_SERVER_TOKEN) — run the agent
 python -m src.agents.photonic_agent
 ```
 
@@ -116,6 +119,8 @@ python -m src.agents.photonic_agent
 ```bash
 pytest tests/
 ```
+
+The same suite runs in GitHub Actions on every push and pull request (`.github/workflows/ci.yml`). Tests that need the physics backends (modesolverpy, gdsfactory, JAX) or a running MCP server skip themselves when those are absent, so the core suite stays fast.
 
 ---
 
@@ -128,7 +133,8 @@ pytest tests/
 | 🔬 Mode Solving | modesolverpy (Fully Vectorial EME) |
 | ⚡ Inverse Design | JAX (Autodiff Gradient Descent) |
 | 🏭 Mask Generation | gdsfactory + gdstk (GDSII Layout) |
-| 🔌 Tool Protocol | FastMCP (Model Context Protocol) |
+| 🔌 Tool Protocol | FastMCP (Model Context Protocol) over HTTP, optional bearer token |
+| 📈 Visualization | matplotlib (PNG charts from query results) |
 | ☁️ Infrastructure | Amazon Bedrock AgentCore |
 | 📊 Fast Estimation | XGBoost, scikit-learn (first-pass predictions) |
 | 📦 Bulk Data | Amazon S3 Express One Zone (Apache Parquet) |
@@ -163,7 +169,7 @@ The application uses a **physics first MCP architecture** where deterministic Py
 │  │          │  │ server)  │  │          │                    │
 │  └──────────┘  └────┬─────┘  └──────────┘                   │
 └──────────────────────┼──────────────────────────────────────┘
-                       │ MCP Protocol (JSON-RPC over stdio/SSE)
+                       │ MCP over streamable HTTP (optional bearer token)
 ┌──────────────────────▼──────────────────────────────────────┐
 │  Layer 2: FastMCP Physics Server (mcp_server/)              │
 │  ┌────────────────┐ ┌──────────────┐ ┌───────────────┐     │
@@ -183,7 +189,7 @@ The application uses a **physics first MCP architecture** where deterministic Py
 └─────────────────────────────────────────────────────────────┘
 ```
 
-**🔬 Layer 1 — Strands Agents SDK:** Code-level agent logic with the `@tool` decorator, multi-agent orchestration using the "Agents as Tools" pattern, and model-agnostic LLM access. Tools call the MCP server for physics computations.
+**🔬 Layer 1 — Strands Agents SDK:** Code-level agent logic with the `@tool` decorator, multi-agent orchestration using the "Agents as Tools" pattern (`ask_prediction_agent`, `ask_optimization_agent`, `ask_analysis_agent`), and model-agnostic LLM access. Tools call the MCP server for physics computations through an event-loop-safe client that sends the shared bearer token.
 
 **⚡ Layer 2 — FastMCP Physics Server:** Three deterministic physics tools — **modesolverpy** for eigenmode expansion, **JAX** for gradient-based inverse design, and **gdsfactory** for GDSII mask generation — served via a single FastMCP server.
 
@@ -195,11 +201,13 @@ The application uses a **physics first MCP architecture** where deterministic Py
 
 ### Tool 1: `solve_waveguide_mode` (modesolverpy)
 
-When the prediction agent suggests a waveguide configuration (e.g., a 1.5µm wide, 400nm tall SiN core with SiO₂ cladding at 1550nm TE), the MCP server passes these exact parameters to modesolverpy. It runs a **fully vectorial eigenmode expansion (EME)** to calculate the effective refractive index, optical confinement factor, and mode field diameter. This allows the agent to mathematically validate its ML-driven propagation loss predictions against actual wave optics in milliseconds without consuming massive compute.
+When the prediction agent suggests a waveguide configuration (e.g., a 1.5µm wide, 400nm tall SiN core with SiO₂ cladding at 1550nm TE), the MCP server passes these exact parameters to modesolverpy. It runs a **fully vectorial finite-difference eigenmode solve** to calculate the effective refractive index, optical confinement factor, mode field diameter and group index of the lowest-order mode of the requested polarization, and reports the mode's TE fraction so the agent can see what it got. This lets the agent validate its ML-driven loss predictions against actual wave optics.
+
+Cost is explicit: at the default 20 nm grid one eigen-solve takes about 12 s on a 4-core machine (n_eff converged to ~1e-4; 30 nm agrees to the same level, 40 nm runs in ~2 s but is ~0.01 off), and the group index needs a second solve at λ + 1 nm. The tool therefore exposes `grid_step_um` and `include_group_index`, and every result is cached in DynamoDB so a repeated geometry returns in milliseconds.
 
 ### Tool 2: `optimize_waveguide` (JAX)
 
-For rigorous, physics grounded inverse design to minimize insertion loss or hit a specific coupling efficiency, the MCP server runs **gradient descent** with **JAX automatic differentiation** on a differentiable analytic waveguide model (V-number based estimates of effective index, confinement, and loss). Instead of just querying the 90K dataset for the closest match, the agent mathematically "slides" down the loss gradient to find the optimal structural geometry for a user's constraints. The result's `converged` flag reports whether the target was actually reached, so an unreachable target is never mistaken for an optimum.
+For rigorous, physics grounded inverse design to minimize insertion loss or hit a specific coupling efficiency, the MCP server runs **gradient descent** with **JAX automatic differentiation** on a differentiable analytic waveguide model (V-number based estimates of effective index, confinement, and loss). Instead of just querying the 90K dataset for the closest match, the agent mathematically "slides" down the loss gradient to find the optimal structural geometry for a user's constraints. The whole descent runs as a single compiled JAX loop (one compilation per metric, reused across requests), the returned convergence trace is sampled to at most 200 points (`history_stride` says how many iterations each point spans), and the `converged` flag reports whether the target was actually reached, so an unreachable target is never mistaken for an optimum.
 
 ### Tool 3: `generate_mask` (gdsfactory)
 
@@ -215,7 +223,7 @@ For a high-precision photonics MCP server, a single database is insufficient. Th
 
 The `SiN-photonic-waveguide-loss-efficiency` dataset is stored in **Apache Parquet** format on **S3 Express One Zone**.
 
-* **Why S3 Express One Zone:** Built for AI/ML workloads, offering 10x faster access and single-digit millisecond latency vs standard S3. This is crucial when the MCP server needs to stream Parquet chunks into a JAX-based inverse design loop.
+* **Why S3 Express One Zone:** Built for AI/ML workloads, offering 10x faster access and single-digit millisecond latency vs standard S3. This matters when the analysis tools page through the dataset on every agent turn.
 * **Why Parquet:** Enables columnar reads — the analysis tools can grab only waveguide widths and heights without loading the entire 90K rows of metadata. Dramatically reduces memory footprint and I/O.
 * **Cost Efficiency:** While storage is slightly higher than S3 Standard, request costs are 50% lower — saving money when `photonic_agent.py` frequently queries the dataset for global search.
 
@@ -285,7 +293,7 @@ low_loss = dataset.to_table(
 │     └─ WRITE result to DynamoDB cache                        │
 │                                                              │
 │  3. DATASET QUERIES (S3 Express One Zone)                    │
-│     ├─ Parquet columnar reads for inverse design seeding     │
+│     ├─ Parquet columnar reads for the analysis tools         │
 │     └─ S3 Tables SQL filters for analysis sub-agent          │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -300,10 +308,16 @@ sin-photonic-mcp-agent/
 ├── pyproject.toml                  # Python project config
 ├── requirements.txt                # Python dependencies
 ├── .dockerignore                   # Keeps data/models/docs out of the image
+├── .github/workflows/ci.yml        # Test suite on every push / pull request
+│
+├── docs/
+│   ├── silnitride.png              # README banner (rendered, do not edit by hand)
+│   └── banner/banner.html          # Banner source → scripts/render_banner.py
 │
 ├── mcp_server/
 │   ├── __init__.py
 │   ├── server.py                   # FastMCP server entry point
+│   ├── auth.py                     # Optional bearer-token auth (MCP_SERVER_TOKEN)
 │   ├── config.py                   # Material library & server config
 │   ├── tools/
 │   │   ├── __init__.py
@@ -314,6 +328,7 @@ sin-photonic-mcp-agent/
 │   ├── storage/
 │   │   ├── __init__.py
 │   │   ├── cache.py                # DynamoDB simulation cache
+│   │   ├── s3_access.py            # Shared S3 filesystem with failure cool-down
 │   │   ├── s3_dataset.py           # S3 Express One Zone Parquet reader
 │   │   └── s3_tables.py            # S3 Tables SQL query interface
 │   └── schemas/
@@ -343,16 +358,16 @@ sin-photonic-mcp-agent/
 │   │   ├── optimization_tools.py   # MCP client → optimize_waveguide
 │   │   ├── physics_tools.py        # MCP client → solve_waveguide_mode
 │   │   ├── mask_tools.py           # MCP client → generate_mask
-│   │   └── visualization_tools.py  # Chart/plot generation
+│   │   └── visualization_tools.py  # matplotlib charts rendered to PNG
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── train.py                # Train regression models
 │   │   ├── evaluate.py             # Model evaluation and metrics
-│   │   └── serve.py                # Model serving for inference
+│   │   └── serve.py                # Cached model loading for inference
 │   ├── knowledge_base/
 │   │   ├── __init__.py
-│   │   ├── prepare_kb.py           # Prepare data for Bedrock KB
-│   │   └── upload_s3.py            # Upload to S3
+│   │   ├── prepare_kb.py           # Chunk the dataset into Markdown docs for a Bedrock KB
+│   │   └── upload_s3.py            # Upload the documents to S3
 │   └── config/
 │       ├── __init__.py
 │       ├── aws_config.py           # AWS resource configuration
@@ -377,9 +392,14 @@ sin-photonic-mcp-agent/
 ├── tests/
 │   ├── test_tools.py               # Unit tests for tools
 │   ├── test_agents.py              # Coordinator wiring (direct + sub-agent tools)
-│   ├── test_predictions.py         # ML model accuracy tests (placeholder)
+│   ├── test_auth.py                # Bearer-token auth against a live FastMCP server
+│   ├── test_mcp_client.py          # MCP client helper (unwrapping, loop safety, token)
+│   ├── test_predictions.py         # Training, evaluation and prediction round trip
 │   ├── test_data_tools.py          # Dataset query tools (in-memory dataset)
+│   ├── test_visualization_tools.py # Chart rendering
+│   ├── test_knowledge_base.py      # KB document preparation and upload
 │   ├── test_storage.py             # Cache hashing and storage fallbacks
+│   ├── test_s3_access.py           # Shared S3 cool-down and model loader cache
 │   ├── test_mcp_server.py          # MCP server schema tests
 │   ├── test_inverse_design.py      # JAX optimizer (needs jax)
 │   ├── test_mode_solver.py         # Eigenmode solver (needs modesolverpy)
@@ -399,6 +419,7 @@ sin-photonic-mcp-agent/
 └── scripts/
     ├── setup_aws.sh                # AWS resource provisioning
     ├── deploy_agentcore.sh         # Deploy to AgentCore Runtime
+    ├── render_banner.py            # Re-render docs/silnitride.png from its HTML source
     └── run_evals.sh                # Run evaluation suite
 ```
 
@@ -452,6 +473,31 @@ agent("Show me the yield statistics for BATCH_12. "
       "How does it compare to BATCH_23?")
 ```
 
+### 📈 Chart Query
+
+```python
+agent("Plot the mean propagation loss per deposition method as a bar chart.")
+# -> query_dataset(group_by="deposition_method") feeds plot_chart, which writes
+#    output/charts/chart_bar_<hash>.png and returns the path
+```
+
+---
+
+## 🧠 Knowledge Base Ingestion
+
+The dataset can be turned into retrieval-friendly documents for an Amazon Bedrock Knowledge Base: a summary document with per-column statistics plus Markdown chunks of 200 rows each, with the column header repeated so every chunk stands on its own.
+
+```bash
+# Write output/knowledge_base/{summary.md, rows_*.md, manifest.json}
+python -m src.knowledge_base.prepare_kb
+
+# Upload them to s3://$KB_S3_BUCKET/$KB_S3_PREFIX for the Knowledge Base data source
+export KB_S3_BUCKET=my-kb-bucket
+python -m src.knowledge_base.upload_s3
+```
+
+Wiring the resulting Knowledge Base into the agent as a retrieval tool is still on the roadmap.
+
 ---
 
 ## 🚀 Deployment
@@ -460,9 +506,11 @@ agent("Show me the yield statistics for BATCH_12. "
 
 ```bash
 # Run the FastMCP server (must be running before the agent)
+export MCP_SERVER_TOKEN=$(python -c "import secrets; print(secrets.token_hex(24))")
 python -m mcp_server.server
-# Listens on http://127.0.0.1:8000/mcp by default (no authentication);
-# set MCP_SERVER_HOST=0.0.0.0 to expose it beyond the local machine.
+# Listens on http://127.0.0.1:8000/mcp by default; set MCP_SERVER_HOST=0.0.0.0
+# to expose it beyond the local machine — and keep MCP_SERVER_TOKEN set when
+# you do, since without it the server accepts unauthenticated requests.
 ```
 
 ### Deploy to AgentCore Runtime
@@ -481,8 +529,8 @@ agentcore launch
 ### Docker Compose (Local Development)
 
 ```bash
-# Start both MCP server and agent
-docker compose -f infrastructure/docker/docker-compose.yml up
+# Start both MCP server and agent (pass MCP_SERVER_TOKEN to enable auth)
+MCP_SERVER_TOKEN=change-me docker compose -f infrastructure/docker/docker-compose.yml up
 ```
 
 ### Environment Variables
@@ -493,9 +541,16 @@ export AWS_PROFILE=photonic-agent-dev
 export BEDROCK_MODEL_ID=us.anthropic.claude-sonnet-4-20250514-v1:0
 export DATASET_PATH=data/SiN_Photonic_Waveguide_Loss_Efficiency.csv
 export MODEL_ARTIFACTS_PATH=models/
+export CHART_OUTPUT_DIR=output/charts    # where plot_chart writes PNGs
 export MCP_SERVER_URL=http://localhost:8000/mcp
 export MCP_SERVER_HOST=127.0.0.1   # server bind address; 0.0.0.0 to expose
 export MCP_SERVER_PORT=8000
+export MCP_SERVER_TOKEN=            # shared bearer token (server + agent); empty = no auth
+
+# Knowledge base ingestion
+export KB_OUTPUT_DIR=output/knowledge_base
+export KB_S3_BUCKET=                # bucket for the Bedrock Knowledge Base data source
+export KB_S3_PREFIX=knowledge-base/
 
 # Hybrid Storage Architecture (defaults match scripts/setup_aws.sh with ENV=dev)
 export S3_BUCKET_NAME=photonic-waveguide-data--usw2-az1--x-s3
@@ -508,6 +563,17 @@ export S3_TABLES_TABLE=waveguide_measurements
 ---
 
 ## 🔧 Recent Fixes & Performance Improvements
+
+### Round 3 — security, features and a compiled optimizer
+
+* **Bearer-token auth on the MCP server:** setting `MCP_SERVER_TOKEN` turns on FastMCP's static token verifier (`mcp_server/auth.py`); the agent's MCP client sends the same token and Docker Compose passes it to both services. Without a token the server still runs, but only loopback binding is appropriate.
+* **Mode-solver cost is a parameter:** `solve_waveguide_mode` takes `grid_step_um` (20 nm default, ~12 s per eigen-solve; 40 nm ≈ 2 s) and `include_group_index` (the group index needs a second solve). Warm-starting the second solve from the first eigenvector was measured and rejected — it was slower. The MCP client now has an explicit 300 s timeout (`MCP_CLIENT_TIMEOUT_S`) so long solves are not cut off.
+* **Compiled descent:** the inverse-design loop runs entirely inside one `jax.lax.while_loop` (no host round-trip per iteration, one compilation per metric) and returns a sampled convergence trace (≤ 200 points plus `history_stride`) instead of up to 5,000 values.
+* **Charts are real:** `plot_chart` renders bar, line, scatter and histogram PNGs with matplotlib into `CHART_OUTPUT_DIR`, named by content so identical requests reuse the file.
+* **Knowledge-base ingestion:** `src/knowledge_base/prepare_kb.py` chunks the dataset into Markdown documents with a statistics summary and manifest; `upload_s3.py` pushes them to S3 for a Bedrock Knowledge Base data source.
+* **One S3 probe per process:** both storage readers share an `S3Access` object, so a failed S3 attempt puts every reader into the same five-minute cool-down instead of each probing (and timing out) on its own.
+* **Shared model loader:** `src/models/serve.py` owns the mtime-keyed model cache used by prediction and evaluation alike.
+* **CI, notebooks, banner:** GitHub Actions runs the suite on every push and pull request; the notebooks import the repository without manual path tweaks; and the README banner is rendered from `docs/banner/banner.html` by `scripts/render_banner.py`, so it tracks the architecture instead of being a static picture.
 
 ### Physics tools on a fresh install
 
@@ -547,6 +613,7 @@ Contributions of all kinds are welcome:
 * **🏭 Mask Generation:** Expand layout capabilities and PDK support.
 * **🔮 Prediction Models:** Improve ML accuracy with new architectures.
 * **📖 Documentation:** Improve developer experience.
+* **🖼️ Banner:** `docs/silnitride.png` is rendered from `docs/banner/banner.html` by `python scripts/render_banner.py` (headless Chromium); update the HTML alongside architecture changes rather than editing the PNG.
 * **🧪 Tests:** Increase test coverage.
 * **📡 Real-World Datasets:** Measured fabrication and characterization data from real devices are especially welcome as they help validate and improve both the physics tools and prediction models.
 
