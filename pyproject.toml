@@ -21,6 +21,7 @@ dependencies = [
     "scikit-learn>=1.5.0",
     "xgboost>=2.1.0",
     "datasets>=3.0.0",
+    "matplotlib>=3.8.0,<4",
     "aws-opentelemetry-distro>=0.10.1",
     "opentelemetry-api>=1.20.0",
     "opentelemetry-sdk>=1.20.0",
@@ -57,3 +58,4 @@ include = ["src*", "mcp_server*"]
 testpaths = ["tests"]
 # Make `pytest tests/` work from a checkout without installing the package.
 pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"
