@@ -18,6 +18,7 @@ htmlcov/
 
 # Project artifacts
 models/*.joblib
+models/*.metrics.json
 output/
 data/parquet_cache/
 data/*.csv

@@ -14,7 +14,7 @@ def dataset_csv(tmp_path):
     df = pd.DataFrame({
         "width_um": [1.0, 1.5, 2.0, 2.5, 3.0],
         "height_nm": [300, 400, 500, 400, 300],
-        "deposition_method": ["LPCVD", "PECVD", "LPCVD", "HDPCVD", "LPCVD"],
+        "deposition_method": ["LPCVD", "PECVD", "LPCVD", "Sputtering", "LPCVD"],
         "propagation_loss_dB_cm": [0.5, 0.3, 0.2, 0.4, 0.1],
     })
     path = tmp_path / "ds.csv"

@@ -11,7 +11,7 @@ from src.tools import visualization_tools  # noqa: E402
 ROWS = [
     {"deposition_method": "LPCVD", "propagation_loss_dB_cm": 0.35, "height_nm": 350},
     {"deposition_method": "PECVD", "propagation_loss_dB_cm": 0.20, "height_nm": 350},
-    {"deposition_method": "HDPCVD", "propagation_loss_dB_cm": 0.27, "height_nm": 400},
+    {"deposition_method": "Sputtering", "propagation_loss_dB_cm": 0.27, "height_nm": 400},
 ]
 
 

@@ -120,27 +120,58 @@ Resources:
           OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
           SerdeInfo:
             SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          # The columns data/download_dataset.py writes, in file order.
           Columns:
             - Name: width_um
               Type: double
             - Name: height_nm
               Type: double
-            - Name: wavelength_nm
-              Type: double
-            - Name: polarization
+            - Name: cladding_material
               Type: string
-            - Name: propagation_loss_dB_cm
-              Type: double
-            - Name: insertion_loss_dB
-              Type: double
-            - Name: coupling_efficiency
+            - Name: cladding_thickness
               Type: double
             - Name: deposition_method
               Type: string
             - Name: etch_method
               Type: string
-            - Name: cladding_material
+            - Name: sidewall_roughness
+              Type: double
+            - Name: annealing_params
               Type: string
+            - Name: wavelength_nm
+              Type: double
+            - Name: polarization
+              Type: string
+            - Name: input_power
+              Type: double
+            - Name: temperature
+              Type: double
+            - Name: bend_radius
+              Type: double
+            - Name: device_length
+              Type: double
+            - Name: insertion_loss_dB
+              Type: double
+            - Name: propagation_loss_dB_cm
+              Type: double
+            - Name: coupling_efficiency_input
+              Type: double
+            - Name: coupling_efficiency_output
+              Type: double
+            - Name: scattering_loss
+              Type: double
+            - Name: effective_index
+              Type: double
+            - Name: mode_confinement_factor
+              Type: double
+            - Name: batch_id
+              Type: string
+            - Name: data_source
+              Type: string
+            - Name: measurement_method
+              Type: string
+            - Name: uncertainty
+              Type: double
             - Name: anneal_temp_C
               Type: double
             - Name: anneal_hours
