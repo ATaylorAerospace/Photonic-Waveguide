@@ -48,6 +48,11 @@ class TestQueryDatasetGroupBy:
         assert len(rows) == 1
         assert rows[0]["deposition_method"] == "LPCVD"
 
+    def test_unknown_filter_column_is_an_error(self, dataset):
+        # Ignoring the filter would return every row as if it had matched.
+        with pytest.raises(ValueError, match="Unknown filter column"):
+            data_tools.query_dataset(filters={"deposition": "LPCVD"})
+
     def test_columns_without_group_by_key_still_groups(self, dataset):
         rows = data_tools.query_dataset(
             columns=["propagation_loss_dB_cm"],

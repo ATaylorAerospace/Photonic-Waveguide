@@ -11,8 +11,8 @@ def generate_foundry_mask(
 ) -> dict:
     """Generate a GDSII mask file for the finalized waveguide design using gdsfactory.
 
-    Produces a foundry-ready straight waveguide layout with inverse tapers
-    and optional grating couplers.
+    Produces a straight waveguide layout of length `length_mm` with
+    inverse-taper edge couplers (default) or grating couplers at both ends.
     """
     return call_mcp_tool("generate_mask", {
         "width_um": width_um, "height_nm": height_nm, "length_mm": length_mm,

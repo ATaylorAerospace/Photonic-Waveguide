@@ -71,7 +71,7 @@ def solve_waveguide_mode(
     mode field diameter (MFD), group index, and the TE field fraction of the
     selected mode for the specified waveguide cross-section and operating
     conditions. The lowest-order mode of the requested polarization is
-    reported.
+    reported; a geometry too small to guide one is an error, not a result.
 
     Cost: one eigen-solve takes ~12 s at the default 20 nm grid and ~2 s at
     40 nm; the group index needs a second solve at wavelength + 1 nm, so set
@@ -85,7 +85,8 @@ def solve_waveguide_mode(
         cladding_material: Cladding material — "SiO2", "Air", or "SiN"
         wavelength_nm: Operating wavelength in nm (e.g. 1550)
         polarization: "TE" or "TM"
-        num_modes: Number of modes to solve (1-10)
+        num_modes: Minimum number of modes to solve for (1-10); more are solved
+            automatically if the requested polarization is not among them
         grid_step_um: Finite-difference grid step in microns (0.005-0.2); 0.02 resolves n_eff to ~1e-4
         include_group_index: Also compute the group index (doubles the solve time)
     """
@@ -122,8 +123,10 @@ def optimize_waveguide(
 ) -> dict:
     """Perform gradient-based inverse design to optimize waveguide geometry.
 
-    Uses JAX automatic differentiation on an analytic waveguide model to find
-    the width and height that achieve the target metric value.
+    Uses JAX automatic differentiation on an analytic effective-index model of
+    a SiN core in SiO2 to find a width and height that achieve the target
+    metric value. The model follows the eigenmode solver closely for the
+    quasi-TE mode; confirm a final geometry with solve_waveguide_mode.
 
     Results are cached in DynamoDB — identical optimization requests return
     the previously computed optimum instantly. The result's `converged` flag
@@ -138,7 +141,7 @@ def optimize_waveguide(
         width_range_um: (min, max) width bounds in microns
         height_range_nm: (min, max) height bounds in nanometers
         max_iterations: Maximum optimization iterations
-        learning_rate: Gradient descent step size
+        learning_rate: Largest step per iteration, as a fraction of the search range
     """
     params = InverseDesignInput(
         target_metric=target_metric, target_value=target_value,
@@ -181,8 +184,9 @@ def generate_mask(
 
     Args:
         width_um: Waveguide width in microns
-        height_nm: Waveguide height in nm (stored as layout metadata)
-        length_mm: Total waveguide length in millimeters
+        height_nm: Waveguide height in nm (not a mask dimension; stored in the cell metadata)
+        length_mm: Length of the straight waveguide section in millimeters
+            (tapers / grating couplers add to it; see total_length_um)
         io_type: "edge_coupler" or "grating_coupler"
         taper_length_um: Taper length in microns
         layer: GDS layer and datatype as (layer, datatype)

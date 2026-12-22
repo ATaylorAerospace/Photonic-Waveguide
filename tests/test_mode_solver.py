@@ -55,3 +55,29 @@ def test_field_grid_matches_cell_centres():
     inner, index = solver._solve_polarized(structure, "TE", 1)
     field = inner.modes[index].fields["Ex"]
     assert field.shape == (structure.yc.size, structure.xc.size)
+
+
+def test_core_too_small_to_guide_is_an_error():
+    # The eigen-solver still returns a field for this core, but with n_eff
+    # below the cladding index: a mode of the simulation box, not the waveguide.
+    solver = mode_solver.WaveguideSolver()
+    with pytest.raises(ValueError, match="No guided TE mode"):
+        solver.solve(ModeSolverInput(width_um=0.3, height_nm=100, grid_step_um=COARSE_STEP_UM))
+
+
+def test_tm_mode_of_a_wide_core_is_found():
+    # A 5 um core carries higher-order TE modes above the first TM mode, so
+    # the TM mode is not among the two lowest-order modes.
+    solver = mode_solver.WaveguideSolver()
+    params = ModeSolverInput(
+        width_um=5.0, height_nm=400, polarization="TM",
+        grid_step_um=COARSE_STEP_UM, include_group_index=False,
+    )
+    structure = solver._build_structure(params, 1.55, MATERIAL_INDEX["SiN"], MATERIAL_INDEX["SiO2"])
+    two_modes = mode_solver.ms.ModeSolverFullyVectorial(2)
+    two_modes.solve(structure)
+    assert all(label != "qTM" for label, _ in two_modes.mode_types)
+
+    tm = solver.solve(params)
+    assert tm.te_fraction < 0.1
+    assert MATERIAL_INDEX["SiO2"] < tm.n_eff < MATERIAL_INDEX["SiN"]

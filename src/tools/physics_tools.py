@@ -17,7 +17,8 @@ def solve_mode(
     and group index with a fully vectorial finite-difference eigenmode solver.
     A solve takes ~12 s at the default 20 nm grid (~2 s at 40 nm); the group
     index needs a second solve, so pass include_group_index=False when it is
-    not needed. Cached geometries return immediately.
+    not needed. Cached geometries return immediately. Raises an error if the
+    geometry does not guide a mode of that polarization.
     """
     return call_mcp_tool("solve_waveguide_mode", {
         "width_um": width_um, "height_nm": height_nm,

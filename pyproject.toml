@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sin-photonic-mcp-agent"
 version = "0.1.0"
-description = "Agentic AI for SiN photonic waveguide design using MCP-served physics tools (modesolverpy, SAX, gdsfactory)"
+description = "Agentic AI for SiN photonic waveguide design using MCP-served physics tools (modesolverpy, JAX, gdsfactory)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.12"

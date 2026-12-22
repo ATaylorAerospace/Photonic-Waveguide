@@ -110,7 +110,7 @@
     <div class="chips">
       <span class="chip agent">ask_prediction_agent</span><span class="chip agent">ask_optimization_agent</span><span class="chip agent">ask_analysis_agent</span>
     </div>
-    <div class="foot"><span class="pill">event-loop-safe MCP client</span><span class="pill">one configured Bedrock model</span></div>
+    <div class="foot"><span class="pill">event-loop-safe MCP client</span><span class="pill">AgentCore Runtime entrypoint</span></div>
   </div>
 
   <div class="arrow"><svg viewBox="0 0 44 60"><path d="M4 30h30M24 20l10 10-10 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -125,7 +125,7 @@
     </div>
     <div class="card amber">
       <div class="name">optimize_waveguide</div>
-      <div class="via">JAX autodiff · projected gradient descent compiled as one loop</div>
+      <div class="via">JAX autodiff · effective-index model · Polyak-step descent in one compiled loop</div>
       <ul><li>Width and height for a target loss, confinement or coupling</li><li><code>converged</code> flag — unreachable targets are never reported as optima</li></ul>
     </div>
     <div class="card violet">
@@ -170,13 +170,13 @@
         </radialGradient>
       </defs>
       <rect x="0" y="0" width="150" height="110" rx="10" fill="#0a1a3a"/>
-      <rect x="0" y="62" width="150" height="48" fill="#13295a"/>
-      <rect x="45" y="40" width="60" height="22" fill="none" stroke="#9fb0c8" stroke-width="1.2" stroke-dasharray="3 2"/>
-      <ellipse cx="75" cy="51" rx="46" ry="26" fill="url(#mode)"/>
-      <text x="8" y="100" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">SiO₂ substrate</text>
-      <text x="142" y="36" text-anchor="end" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">Si₃N₄ core</text>
+      <ellipse cx="75" cy="55" rx="38" ry="19" fill="url(#mode)"/>
+      <rect x="45" y="47" width="60" height="16" fill="none" stroke="#9fb0c8" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <text x="8" y="100" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">SiO₂ cladding, all sides</text>
+      <text x="142" y="38" text-anchor="end" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">Si₃N₄ core</text>
+      <text x="8" y="20" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">n_eff = 1.702</text>
     </svg>
-    <div class="cap"><b>TE₀ mode, 1.5 µm × 400 nm SiN / SiO₂</b>|E|² on the solver's cell-centre grid; confinement is the fraction inside the dashed core, MFD the 1/e² extent.</div>
+    <div class="cap"><b>TE₀ mode, 1.5 µm × 400 nm SiN in SiO₂</b>Buried core as the solver models it. Solved: n_eff 1.702, 69% of |E|² in the dashed core. Non-guiding cores are errors.</div>
   </div>
 
   <div class="wave">
@@ -197,12 +197,14 @@
       <rect x="0" y="0" width="150" height="110" rx="10" fill="#0a1a3a"/>
       <polyline points="14,96 14,14" fill="none" stroke="#6b7d99" stroke-width="1"/>
       <polyline points="14,96 142,96" fill="none" stroke="#6b7d99" stroke-width="1"/>
-      <polyline points="16,20 24,38 32,52 40,62 48,70 56,76 64,81 72,85 80,88 88,90 96,91.5 104,92.5 112,93.3 120,93.9 128,94.3 136,94.6" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
-      <circle cx="136" cy="94.6" r="3" fill="#fbbf24"/>
+      <polyline points="16.0,20.0 18.3,25.6 20.5,30.8 22.8,35.7 25.1,40.2 27.3,44.4 29.6,48.3 31.8,52.0 34.1,55.4 36.4,58.6 38.6,61.6 40.9,64.3 43.2,66.9 45.4,69.3 47.7,71.5 50.0,73.6 52.2,75.5 54.5,77.3 56.8,79.0 59.0,80.5 61.3,81.9 63.5,83.2 65.8,84.5 68.1,85.6 70.3,86.6 72.6,87.6 74.9,88.5 77.1,89.3 79.4,90.1 81.7,90.7 83.9,91.4 86.2,91.9 88.5,92.5 90.7,92.9 93.0,93.4 95.2,93.8 97.5,94.1 99.8,94.4 102.0,94.7 104.3,94.9 106.6,95.2 108.8,95.3 111.1,95.5 113.4,95.6 115.6,95.7 117.9,95.8 120.2,95.9 122.4,96.0 124.7,96.0 126.9,96.0 129.2,96.0 131.5,96.0 133.7,96.0 136.0,96.0" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="136.0" cy="96.0" r="3" fill="#fbbf24"/>
       <text x="20" y="106" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">iteration</text>
       <text x="40" y="26" font-size="9" fill="#9fb0c8" font-family="Inter, sans-serif">squared error</text>
+      <text x="142" y="58" text-anchor="end" font-size="8.5" fill="#9fb0c8" font-family="Inter, sans-serif">confinement → 0.90</text>
+      <text x="142" y="70" text-anchor="end" font-size="8.5" fill="#9fb0c8" font-family="Inter, sans-serif">54 iterations</text>
     </svg>
-    <div class="cap"><b>Inverse design, compiled once per metric</b>Normalised gradient descent on an analytic surrogate; the loss trace is returned sampled, with a converged flag.</div>
+    <div class="cap"><b>Inverse design that converges</b>Polyak-step descent on an effective-index model that tracks the eigenmode solver. Real default-settings run shown.</div>
   </div>
 </section>
 </body>

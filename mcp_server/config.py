@@ -31,7 +31,7 @@ DEFAULT_BOUNDARY_UM = 2.0
 
 # Optimization defaults
 DEFAULT_MAX_ITERATIONS = 200
-DEFAULT_LEARNING_RATE = 0.01
+DEFAULT_LEARNING_RATE = 0.01  # largest step per iteration, as a fraction of the search range
 DEFAULT_WIDTH_RANGE_UM = (0.3, 5.0)
 DEFAULT_HEIGHT_RANGE_NM = (100.0, 800.0)
 
