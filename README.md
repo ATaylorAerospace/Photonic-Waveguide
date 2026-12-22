@@ -11,7 +11,7 @@
 
 An **Agentic AI Application** for analyzing, predicting, and optimizing Silicon Nitride (Si₃N₄) photonic waveguide performance. Powered by **deterministic physics tools** served via a **FastMCP server** — using **modesolverpy**, **JAX**, and **gdsfactory** — orchestrated by **AWS Bedrock Agents**, **Strands Agents SDK**, and **Amazon Bedrock AgentCore** for production-grade agentic infrastructure.
 
-> 🚧 **Status:** Core agents stable · MCP physics server operational · AgentCore deployment ready
+> 🚧 **Status:** Core agents stable · MCP physics server operational · AgentCore Runtime entrypoint included (cloud deployment not yet exercised end to end)
 
 ---
 
@@ -33,7 +33,7 @@ Designing high-performance silicon nitride photonic waveguides is a complex, ite
 
 * **🔬 Solve waveguide modes** — compute n_eff, optical confinement, mode field diameter, and group index with a fully vectorial finite-difference eigenmode solver (modesolverpy); repeated geometries are served from the DynamoDB cache in milliseconds.
 * **⚡ Inverse design** — find optimal waveguide geometry via gradient-based optimization using automatic differentiation (JAX), not brute-force search.
-* **🏭 Generate fabrication masks** — produce foundry-ready GDSII layout files automatically using gdsfactory, with inverse-taper edge couplers or grating couplers for I/O.
+* **🏭 Generate fabrication masks** — produce GDSII layout files automatically using gdsfactory (generic PDK), with inverse-taper edge couplers or grating couplers for I/O.
 * **🔮 Fast-pass ML predictions** — use XGBoost models trained on 90K configurations for instant first-pass propagation loss estimates.
 * **📊 Analyze fabrication data** — compare batches, identify yield issues, and uncover parameter correlations from the dataset.
 * **🧪 Explain physics** — provide analytical photonic calculations and domain knowledge on demand.
@@ -46,12 +46,12 @@ Designing high-performance silicon nitride photonic waveguides is a complex, ite
 
 | | Fine-Tuning a Foundation Model | MCP Physics Tools (This Repo) |
 | --- | --- | --- |
-| **Accuracy** | Limited to training data distribution | Exact physics solutions for any configuration |
-| **Optimization** | No true gradient-based inverse design | JAX autodiff finds true global optima |
+| **Accuracy** | Limited to training data distribution | Wave optics solved directly for the requested configuration |
+| **Optimization** | No true gradient-based inverse design | JAX autodiff drives the geometry to the target; a `converged` flag reports a miss |
 | **Fabrication** | No layout output | GDSII files ready for foundry submission |
 | **Compute** | Expensive retraining cycles | Deterministic calculations, cached per geometry |
 | **Explainability** | Black-box predictions | Full mode profiles and convergence history |
-| **Validation** | Cannot verify against wave optics | Every prediction validated against eigenmode expansion |
+| **Validation** | Cannot verify against wave optics | Any prediction or optimized geometry can be checked against the eigenmode solver |
 
 ---
 
@@ -59,7 +59,7 @@ Designing high-performance silicon nitride photonic waveguides is a complex, ite
 
 | Module | Status | Description |
 | --- | --- | --- |
-| 🔬 Mode Solver Tool | ✅ Live | modesolverpy eigenmode expansion via MCP |
+| 🔬 Mode Solver Tool | ✅ Live | modesolverpy finite-difference eigenmode solver via MCP |
 | ⚡ Inverse Design Tool | ✅ Live | JAX gradient-based optimization via MCP |
 | 🏭 Mask Generation Tool | ✅ Live | gdsfactory GDSII layout generation via MCP |
 | 🔮 Prediction Agent | ✅ Live | XGBoost fast-pass loss and efficiency prediction |
@@ -129,9 +129,9 @@ The same suite runs in GitHub Actions on every push and pull request (`.github/w
 | Layer | Technology |
 | --- | --- |
 | 🤖 Agent Framework | Strands Agents SDK (Python) |
-| 🧠 LLM | Anthropic Sonnet 4 via Amazon Bedrock |
-| 🔬 Mode Solving | modesolverpy (Fully Vectorial EME) |
-| ⚡ Inverse Design | JAX (Autodiff Gradient Descent) |
+| 🧠 LLM | Anthropic Claude Sonnet 4 via Amazon Bedrock |
+| 🔬 Mode Solving | modesolverpy (fully vectorial finite-difference eigenmode solver) |
+| ⚡ Inverse Design | JAX (autodiff gradient descent on an effective-index model) |
 | 🏭 Mask Generation | gdsfactory + gdstk (GDSII Layout) |
 | 🔌 Tool Protocol | FastMCP (Model Context Protocol) over HTTP, optional bearer token |
 | 📈 Visualization | matplotlib (PNG charts from query results) |
@@ -177,7 +177,7 @@ The application uses a **physics first MCP architecture** where deterministic Py
 │  │mode            │ │waveguide     │ │mask           │     │
 │  │                │ │              │ │               │     │
 │  │ modesolverpy   │ │ JAX autodiff │ │ gdsfactory    │     │
-│  │ (Eigenmode EME)│ │ (Autodiff    │ │ (GDSII Layout)│     │
+│  │ (Eigenmode FDE)│ │ (Autodiff    │ │ (GDSII Layout)│     │
 │  │                │ │  Gradient    │ │               │     │
 │  │                │ │  Descent)    │ │               │     │
 │  └────────────────┘ └──────────────┘ └───────────────┘     │
@@ -191,7 +191,7 @@ The application uses a **physics first MCP architecture** where deterministic Py
 
 **🔬 Layer 1 — Strands Agents SDK:** Code-level agent logic with the `@tool` decorator, multi-agent orchestration using the "Agents as Tools" pattern (`ask_prediction_agent`, `ask_optimization_agent`, `ask_analysis_agent`), and model-agnostic LLM access. Tools call the MCP server for physics computations through an event-loop-safe client that sends the shared bearer token.
 
-**⚡ Layer 2 — FastMCP Physics Server:** Three deterministic physics tools — **modesolverpy** for eigenmode expansion, **JAX** for gradient-based inverse design, and **gdsfactory** for GDSII mask generation — served via a single FastMCP server.
+**⚡ Layer 2 — FastMCP Physics Server:** Three deterministic physics tools — **modesolverpy** for eigenmode solving, **JAX** for gradient-based inverse design, and **gdsfactory** for GDSII mask generation — served via a single FastMCP server.
 
 **☁️ Layer 3 — Amazon Bedrock AgentCore:** Production infrastructure — serverless Runtime, persistent Memory, MCP-based Gateway, natural-language Policy guardrails, Cognito Identity, and CloudWatch Observability.
 
@@ -203,15 +203,21 @@ The application uses a **physics first MCP architecture** where deterministic Py
 
 When the prediction agent suggests a waveguide configuration (e.g., a 1.5µm wide, 400nm tall SiN core with SiO₂ cladding at 1550nm TE), the MCP server passes these exact parameters to modesolverpy. It runs a **fully vectorial finite-difference eigenmode solve** to calculate the effective refractive index, optical confinement factor, mode field diameter and group index of the lowest-order mode of the requested polarization, and reports the mode's TE fraction so the agent can see what it got. This lets the agent validate its ML-driven loss predictions against actual wave optics.
 
+For the reference 1.5 µm × 400 nm core at 1550 nm it returns n_eff = 1.702, confinement 0.69 and group index 2.03 (quasi-TE). A TM request on a wide core widens the search automatically (2, then 6, then 10 modes), because higher-order TE modes sit above the first TM mode. A core too small to guide light (e.g. 0.3 µm × 100 nm) raises a clear error instead of returning the simulation window's box mode, whose n_eff lies below the cladding index.
+
 Cost is explicit: at the default 20 nm grid one eigen-solve takes about 12 s on a 4-core machine (n_eff converged to ~1e-4; 30 nm agrees to the same level, 40 nm runs in ~2 s but is ~0.01 off), and the group index needs a second solve at λ + 1 nm. The tool therefore exposes `grid_step_um` and `include_group_index`, and every result is cached in DynamoDB so a repeated geometry returns in milliseconds.
 
 ### Tool 2: `optimize_waveguide` (JAX)
 
-For rigorous, physics grounded inverse design to minimize insertion loss or hit a specific coupling efficiency, the MCP server runs **gradient descent** with **JAX automatic differentiation** on a differentiable analytic waveguide model (V-number based estimates of effective index, confinement, and loss). Instead of just querying the 90K dataset for the closest match, the agent mathematically "slides" down the loss gradient to find the optimal structural geometry for a user's constraints. The whole descent runs as a single compiled JAX loop (one compilation per metric, reused across requests), the returned convergence trace is sampled to at most 200 points (`history_stride` says how many iterations each point spans), and the `converged` flag reports whether the target was actually reached, so an unreachable target is never mistaken for an optimum.
+For rigorous, physics grounded inverse design to minimize insertion loss or hit a specific coupling efficiency, the MCP server runs **gradient descent** with **JAX automatic differentiation** on a differentiable analytic waveguide model. Instead of just querying the 90K dataset for the closest match, the agent mathematically "slides" down the loss gradient to a width and height that meet the target. The whole descent runs as a single compiled JAX loop (one compilation per metric, reused across requests), the returned convergence trace is sampled to at most 200 points (`history_stride` says how many iterations each point spans), and the `converged` flag reports whether the target was actually reached, so an unreachable target is never mistaken for an optimum.
+
+* **Model:** the effective-index method — the core height sets a slab mode whose index then confines the mode laterally — so every metric depends on both width and height. Against the eigenmode solver's quasi-TE mode it is typically within 1% on n_eff and 0.02 on confinement (worst case measured: 3% and 0.11 on a tall, narrow 0.6 µm × 600 nm core). The loss terms are heuristics in the confinement, not a fabrication model.
+* **Step size:** a Polyak step, which needs no tuning because a reachable target has a known optimum (zero error). Default requests converge in roughly 10–60 iterations; `learning_rate` caps each step as a fraction of the search range.
+* **Scope:** a SiN core in SiO₂, quasi-TE. `polarization` and `constraints` are recorded but do not change the result. Confirm a final geometry with `solve_waveguide_mode`.
 
 ### Tool 3: `generate_mask` (gdsfactory)
 
-Once the agent has optimized the waveguide, the engineer needs to physically build it. gdsfactory is the industry-standard Python library for photonic layout generation. The MCP server exposes a `generate_mask` tool that, when the user finalizes the design, uses gdsfactory to automatically render the **GDSII file** — a straight waveguide section with inverse tapers and, optionally, elliptical grating couplers — and returns the file path to the user's workspace. Output filenames are suffixed with a hash of the design parameters, so two different designs can never overwrite each other's mask file (and the DynamoDB cache can never serve a stale one).
+Once the agent has optimized the waveguide, the engineer needs to physically build it. gdsfactory is the industry-standard Python library for photonic layout generation. The MCP server exposes a `generate_mask` tool that, when the user finalizes the design, uses gdsfactory to automatically render the **GDSII file** — a straight waveguide section of the requested length with inverse tapers (down to a 0.2 µm tip) or elliptical grating couplers at both ends — and returns the file path to the user's workspace. The core height is not a mask dimension, so it is stored with the width and I/O type in the cell's metadata. Output filenames are suffixed with a hash of the design parameters, so two different designs can never overwrite each other's mask file (and the DynamoDB cache can never serve a stale one).
 
 ---
 
@@ -240,8 +246,8 @@ table = pq.read_table(
 
 Individual results from `modesolverpy` runs and `gdsfactory` layout paths are stored in **DynamoDB** for sub-10ms point lookups.
 
-* **Why DynamoDB:** Before running an expensive eigenmode expansion, the MCP server checks DynamoDB to see if that exact waveguide geometry (`Width: 1.5µm, Height: 400nm, λ: 1550nm, TE`) has been simulated before. This prevents redundant physics calculations.
-* **Schema:** The geometry hash is the partition key; S-parameters, effective index (n_eff), confinement factor, and MFD are stored as the value.
+* **Why DynamoDB:** Before running an expensive eigenmode solve, the MCP server checks DynamoDB to see if that exact waveguide geometry (`Width: 1.5µm, Height: 400nm, λ: 1550nm, TE`) has been simulated before. This prevents redundant physics calculations.
+* **Schema:** A SHA-256 hash of the validated tool inputs is the partition key; the tool's full result (for a mode solve: n_eff, confinement factor, MFD, group index, TE fraction) is stored as JSON.
 * **TTL:** Cache entries expire after 30 days to prevent stale results from dominating the cache.
 
 ```
@@ -303,7 +309,7 @@ low_loss = dataset.to_table(
 ## 📁 Repository Layout
 
 ```
-sin-photonic-mcp-agent/
+Photonic-Waveguide/
 ├── README.md                       # Project documentation
 ├── pyproject.toml                  # Python project config
 ├── requirements.txt                # Python dependencies
@@ -344,6 +350,7 @@ sin-photonic-mcp-agent/
 │   ├── agents/
 │   │   ├── __init__.py
 │   │   ├── photonic_agent.py       # Coordinator agent + REPL
+│   │   ├── agentcore_app.py        # AgentCore Runtime entrypoint (/invocations, /ping)
 │   │   ├── model.py                # Shared Bedrock model factory
 │   │   ├── sub_agent_tools.py      # Sub-agents exposed as coordinator tools
 │   │   ├── prediction_agent.py     # ML inference sub-agent
@@ -392,6 +399,7 @@ sin-photonic-mcp-agent/
 ├── tests/
 │   ├── test_tools.py               # Unit tests for tools
 │   ├── test_agents.py              # Coordinator wiring (direct + sub-agent tools)
+│   ├── test_agentcore_app.py       # AgentCore Runtime entrypoint (stubbed agent)
 │   ├── test_auth.py                # Bearer-token auth against a live FastMCP server
 │   ├── test_mcp_client.py          # MCP client helper (unwrapping, loop safety, token)
 │   ├── test_predictions.py         # Training, evaluation and prediction round trip
@@ -515,16 +523,30 @@ python -m mcp_server.server
 
 ### Deploy to AgentCore Runtime
 
-```bash
-# Install AgentCore CLI
-pip install bedrock-agentcore
+`src/agents/agentcore_app.py` wraps the coordinator agent in the AgentCore Runtime contract (`POST /invocations`, `GET /ping` on port 8080). Try it without any container:
 
-# Test locally (requires Docker)
-agentcore launch --local
+```bash
+python -m src.agents.agentcore_app
+
+curl -X POST http://localhost:8080/invocations \
+     -H 'Content-Type: application/json' \
+     -d '{"prompt": "What is n_eff for a 1.5um x 400nm SiN waveguide at 1550nm TE?"}'
+```
+
+To deploy, install the CLI and run the script. The first run configures the deployment for that entrypoint and writes `.bedrock_agentcore.yaml`:
+
+```bash
+# The `agentcore` command ships in the starter toolkit, not in bedrock-agentcore itself
+pip install bedrock-agentcore-starter-toolkit
+
+# Build and run the runtime container locally (requires Docker)
+scripts/deploy_agentcore.sh --local
 
 # Deploy to AWS
-agentcore launch
+scripts/deploy_agentcore.sh
 ```
+
+> ℹ️ The deployed agent calls the physics tools at `MCP_SERVER_URL`, so the MCP server must be hosted somewhere the runtime can reach. The entrypoint is tested locally; a full cloud deployment has not been exercised from this repository yet. AWS now steers new projects to its `@aws/agentcore` CLI, and the starter-toolkit CLI used here prints a notice saying so.
 
 ### Docker Compose (Local Development)
 
@@ -563,6 +585,17 @@ export S3_TABLES_TABLE=waveguide_measurements
 ---
 
 ## 🔧 Recent Fixes & Performance Improvements
+
+### Round 4 — inverse design that converges, a stricter solver
+
+* **Inverse design actually converges:** with default settings the optimizer never moved — the squared error was identical at iteration 0 and 200 for every metric, and the midpoint of the search range (2.65 µm × 450 nm) came back as the answer. The old model also derived every metric from the width alone, so the returned height was meaningless. It is now an effective-index model that depends on both dimensions and agrees with the eigenmode solver (about 1% on n_eff, 0.02 on confinement for typical cores), driven by a Polyak step size inside the same compiled loop; default requests converge in roughly 10–60 iterations.
+* **Mode solver refuses non-guided modes:** a core too small to confine light used to return the simulation window's box mode (n_eff below the cladding index) as a normal result. It is now an error.
+* **TM modes of wide cores:** a TM request on a 5 µm core failed because higher-order TE modes sit above the first TM mode; the solver now widens its mode search automatically.
+* **Mask metadata and tapers:** `generate_mask` stores the core height in the GDS cell metadata as documented (it was dropped before), and the inverse-taper tip is never wider than the waveguide.
+* **Dataset filters fail loudly:** `query_dataset` raises on a filter column that does not exist instead of silently returning unfiltered rows.
+* **AgentCore path that exists:** there was no runtime entrypoint to deploy and the documented install did not provide the `agentcore` command. `src/agents/agentcore_app.py` and `scripts/deploy_agentcore.sh` now provide both.
+* **Honest prompts and docs:** agent prompts name the tools the agents actually hold and tell them to check `converged`; the README no longer claims global optima or "eigenmode expansion" (modesolverpy is a finite-difference eigenmode solver).
+* **Banner:** the mode inset now shows the buried core the solver models (it drew a core on a substrate), and the convergence inset is a real default-settings run.
 
 ### Round 3 — security, features and a compiled optimizer
 
