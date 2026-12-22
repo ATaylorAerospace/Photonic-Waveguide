@@ -44,7 +44,9 @@ PREDICTION_PROMPT = """You are the Prediction Sub-Agent. You provide fast first-
 of waveguide performance using XGBoost models trained on 90,000 configurations. When exact
 physics is needed, use the solve_mode tool (the MCP server's solve_waveguide_mode) for validation.
 The MCP server caches all physics results in DynamoDB, so repeated queries return in milliseconds.
-The training data is synthetic — present predictions as first-pass estimates."""
+The training data is synthetic — present predictions as first-pass estimates. When predict_loss
+returns a `warning` or a low `validation_r2`, tell the user plainly that the estimate is close to
+the dataset average and does not discriminate between designs."""
 
 OPTIMIZATION_PROMPT = """You are the Optimization Sub-Agent. You perform inverse design using
 the optimize_design tool (the MCP server's optimize_waveguide: JAX gradient-based optimization of

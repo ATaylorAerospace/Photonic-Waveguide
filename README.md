@@ -34,11 +34,11 @@ Designing high-performance silicon nitride photonic waveguides is a complex, ite
 * **🔬 Solve waveguide modes** — compute n_eff, optical confinement, mode field diameter, and group index with a fully vectorial finite-difference eigenmode solver (modesolverpy); repeated geometries are served from the DynamoDB cache in milliseconds.
 * **⚡ Inverse design** — find optimal waveguide geometry via gradient-based optimization using automatic differentiation (JAX), not brute-force search.
 * **🏭 Generate fabrication masks** — produce GDSII layout files automatically using gdsfactory (generic PDK), with inverse-taper edge couplers or grating couplers for I/O.
-* **🔮 Fast-pass ML predictions** — use XGBoost models trained on 90K configurations for instant first-pass propagation loss estimates.
+* **🔮 Fast-pass ML predictions** — an XGBoost model trained on the 90K configurations returns an instant propagation-loss estimate together with its held-out validation score. On the current synthetic dataset that score is about zero (see the note below), so treat the estimate as the dataset average, not a design-specific prediction.
 * **📊 Analyze fabrication data** — compare batches, identify yield issues, and uncover parameter correlations from the dataset.
 * **🧪 Explain physics** — provide analytical photonic calculations and domain knowledge on demand.
 
-> ⚠️ **Note:** This dataset is synthetic — predictions are based on synthetic training data and may differ from real foundry results.
+> ⚠️ **Note:** This dataset is synthetic — predictions are based on synthetic training data and may differ from real foundry results. In the published data, propagation loss does not depend on geometry or process (its mean is about 2.54 dB/cm for every deposition method, etch and anneal), so the XGBoost model's held-out R² is about 0. `predict_loss` reports that score and a warning with each prediction; use the physics tools for design decisions.
 
 ---
 
@@ -585,6 +585,14 @@ export S3_TABLES_TABLE=waveguide_measurements
 ---
 
 ## 🔧 Recent Fixes & Performance Improvements
+
+### Round 5 — the code now matches the published dataset
+
+* **Column names:** the code expected `width_um`, `propagation_loss_dB_cm`, `anneal_temp_C`… but the HuggingFace dataset publishes `waveguide_width`, `propagation_loss`, a single `annealing_params` string, and so on. Training stopped with "Missing required columns" and `query_low_loss_waveguides` filtered on a column that did not exist. `data/download_dataset.py` now writes the names the code uses (keeping every original column), and training accepts the dataset in either form.
+* **Category values:** the encodings listed HDPCVD, ICP-RIE, Wet and SiN, none of which occur in the data, while the real Sputtering, ICP, Wet Etch and Polymer silently fell back to another category's code. The encodings now cover exactly the published values, and an unknown value is an error in training and in `predict_loss`.
+* **Honest predictions:** training records the held-out R² next to the model and `predict_loss` returns it, with a warning when it is low. On the published data it is about 0, because propagation loss there does not vary with the inputs.
+* **Glue table:** the schema in `storage-stack.yaml` now lists all 27 columns of the downloaded file in order (it listed 12, one of which did not exist).
+* Verified end to end against the real 90,000-row download: the download script, training, `predict_loss`, and the dataset query tools.
 
 ### Round 4 — inverse design that converges, a stricter solver
 

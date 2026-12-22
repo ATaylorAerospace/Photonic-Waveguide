@@ -46,4 +46,30 @@ aws s3 cp parquet_cache/dataset.parquet \
 The dataset covers waveguide geometry, fabrication parameters, and performance metrics.
 Refer to the HuggingFace dataset card for the full data dictionary.
 
+The published dataset names its columns without units. `download_dataset.py` renames the
+ones the code uses and splits the anneal recipe, keeping every other column as published
+(`src/models/features.py` holds the mapping, and training accepts either form):
+
+| Published column | Column in the downloaded files |
+|---|---|
+| `waveguide_width` (µm) | `width_um` |
+| `waveguide_height` (nm) | `height_nm` |
+| `wavelength` (nm) | `wavelength_nm` |
+| `propagation_loss` (dB/cm) | `propagation_loss_dB_cm` |
+| `insertion_loss` (dB) | `insertion_loss_dB` |
+| `annealing_params` (e.g. `900C_3hr`, `No_Anneal`) | kept, plus `anneal_temp_C` and `anneal_hours` (0 / 0 for no anneal) |
+
+Categorical values in the data: `deposition_method` LPCVD / PECVD / Sputtering,
+`etch_method` RIE / ICP / Wet Etch, `cladding_material` SiO2 / Air / Polymer,
+`polarization` TE / TM, and 50 batches `BATCH_1` … `BATCH_50`.
+
+> ℹ️ In this dataset `propagation_loss` does not vary with geometry or process: its mean is
+> about 2.54 dB/cm for every deposition method, etch and anneal. A model trained on those
+> inputs therefore scores a held-out R² of about 0 and predicts roughly the dataset average.
+> `python -m src.models.train` prints the score and `predict_loss` reports it with every
+> prediction.
+
+If the `datasets` download fails behind a proxy that blocks Hugging Face's Xet storage host,
+run it with `HF_HUB_DISABLE_XET=1` to use plain HTTPS.
+
 > ⚠️ This dataset is synthetic — predictions may differ from real foundry results.
