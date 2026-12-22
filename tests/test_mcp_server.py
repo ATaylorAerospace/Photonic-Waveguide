@@ -38,6 +38,16 @@ class TestModeSolverInput:
         with pytest.raises(ValidationError):
             ModeSolverInput(width_um=float("inf"), height_nm=400)
 
+    def test_grid_step_defaults_and_bounds(self):
+        params = ModeSolverInput(width_um=1.5, height_nm=400)
+        assert params.grid_step_um == 0.02
+        assert params.include_group_index is True
+        assert ModeSolverInput(width_um=1.5, height_nm=400, grid_step_um=0.05).grid_step_um == 0.05
+        with pytest.raises(ValidationError):
+            ModeSolverInput(width_um=1.5, height_nm=400, grid_step_um=0.001)
+        with pytest.raises(ValidationError):
+            ModeSolverInput(width_um=1.5, height_nm=400, grid_step_um=0.5)
+
 
 class TestInverseDesignInput:
     def test_valid_input(self):

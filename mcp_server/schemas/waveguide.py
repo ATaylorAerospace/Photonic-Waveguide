@@ -4,6 +4,7 @@ import math
 from pydantic import BaseModel, Field, model_validator
 
 from mcp_server.config import (
+    DEFAULT_GRID_STEP_UM,
     DEFAULT_HEIGHT_RANGE_NM,
     DEFAULT_LAYER,
     DEFAULT_LEARNING_RATE,
@@ -26,6 +27,14 @@ class ModeSolverInput(BaseModel):
     wavelength_nm: float = Field(default=DEFAULT_WAVELENGTH_NM, gt=0, allow_inf_nan=False, description="Operating wavelength in nm")
     polarization: str = Field(default=DEFAULT_POLARIZATION, pattern="^(TE|TM)$", description="TE or TM polarization")
     num_modes: int = Field(default=1, ge=1, le=10, description="Number of modes to solve")
+    grid_step_um: float = Field(
+        default=DEFAULT_GRID_STEP_UM, ge=0.005, le=0.2, allow_inf_nan=False,
+        description="Finite-difference grid step in microns; solve time scales roughly with 1/step^2",
+    )
+    include_group_index: bool = Field(
+        default=True,
+        description="Also solve at wavelength + 1 nm for the group index (doubles the solve time)",
+    )
 
     @model_validator(mode="after")
     def _validate_materials(self):
@@ -52,13 +61,16 @@ class ModeSolverInput(BaseModel):
 
 class ModeSolverOutput(BaseModel):
     """Output from the solve_waveguide_mode tool."""
-    n_eff: float = Field(description="Effective refractive index of the fundamental mode")
+    n_eff: float = Field(description="Effective refractive index of the selected mode")
     confinement_factor: float = Field(description="Optical confinement factor (0 to 1)")
     mfd_um: float = Field(description="Mode field diameter in microns at 1/e² intensity")
-    group_index: float = Field(description="Group index n_g")
+    group_index: float | None = Field(
+        description="Group index n_g; None when include_group_index was False"
+    )
     te_fraction: float = Field(
         description="Fraction of transverse E-field energy in Ex (near 1 for TE, near 0 for TM)"
     )
+    grid_step_um: float = Field(description="Finite-difference grid step the result was computed on")
     mode_profile_path: str | None = Field(default=None, description="Path to saved mode profile image")
 
 
@@ -112,7 +124,13 @@ class InverseDesignOutput(BaseModel):
     optimized_width_um: float = Field(description="Optimized waveguide width in microns")
     optimized_height_nm: float = Field(description="Optimized waveguide height in nanometers")
     achieved_value: float = Field(description="Achieved value of the target metric")
-    convergence_history: list[float] = Field(description="Loss value at each iteration")
+    convergence_history: list[float] = Field(
+        description="Loss values sampled along the descent (at most 200 points, always including the last)"
+    )
+    history_stride: int = Field(
+        default=1, ge=1,
+        description="Iterations between consecutive convergence_history samples",
+    )
     iterations: int = Field(description="Number of iterations run")
     converged: bool = Field(
         description="True if the target was reached within tolerance before max_iterations"

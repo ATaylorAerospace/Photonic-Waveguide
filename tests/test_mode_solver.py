@@ -12,9 +12,11 @@ COARSE_STEP_UM = 0.1
 
 @pytest.fixture(scope="module")
 def results():
-    solver = mode_solver.WaveguideSolver(x_step=COARSE_STEP_UM, y_step=COARSE_STEP_UM)
+    solver = mode_solver.WaveguideSolver()
     return {
-        pol: solver.solve(ModeSolverInput(width_um=1.5, height_nm=400, polarization=pol))
+        pol: solver.solve(ModeSolverInput(
+            width_um=1.5, height_nm=400, polarization=pol, grid_step_um=COARSE_STEP_UM,
+        ))
         for pol in ("TE", "TM")
     }
 
@@ -26,6 +28,7 @@ def test_te_mode_is_physical(results):
     assert te.mfd_um > 0.0
     assert te.group_index > te.n_eff
     assert te.te_fraction > 0.9
+    assert te.grid_step_um == COARSE_STEP_UM
 
 
 def test_tm_request_returns_the_tm_mode(results):
@@ -35,11 +38,19 @@ def test_tm_request_returns_the_tm_mode(results):
     assert 0.0 < tm.confinement_factor < 1.0
 
 
+def test_group_index_can_be_skipped(results):
+    out = mode_solver.WaveguideSolver().solve(ModeSolverInput(
+        width_um=1.5, height_nm=400, grid_step_um=COARSE_STEP_UM, include_group_index=False,
+    ))
+    assert out.group_index is None
+    assert out.n_eff == pytest.approx(results["TE"].n_eff)
+
+
 def test_field_grid_matches_cell_centres():
     # The confinement masks are built on the solver's cell-centre grids; a
     # mismatch between those and the returned field arrays is a hard error.
-    solver = mode_solver.WaveguideSolver(x_step=COARSE_STEP_UM, y_step=COARSE_STEP_UM)
-    params = ModeSolverInput(width_um=1.0, height_nm=300)
+    solver = mode_solver.WaveguideSolver()
+    params = ModeSolverInput(width_um=1.0, height_nm=300, grid_step_um=COARSE_STEP_UM)
     structure = solver._build_structure(params, 1.55, MATERIAL_INDEX["SiN"], MATERIAL_INDEX["SiO2"])
     inner, index = solver._solve_polarized(structure, "TE", 1)
     field = inner.modes[index].fields["Ex"]

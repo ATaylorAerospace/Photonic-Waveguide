@@ -1,7 +1,6 @@
 """S3 Express One Zone Parquet reader for the 90K waveguide dataset."""
 import logging
 import os
-import time
 from typing import Optional
 
 import pyarrow as pa
@@ -16,12 +15,9 @@ from mcp_server.config import (
     PARQUET_LOCAL_CACHE_DIR,
     DATASET_PATH,
 )
+from mcp_server.storage.s3_access import S3Access, shared_s3_access
 
 logger = logging.getLogger(__name__)
-
-# After a failed S3 attempt, go straight to local data for this long instead
-# of paying the credential/connection timeout on every call.
-S3_RETRY_COOLDOWN_S = 300.0
 
 
 class S3DatasetReader:
@@ -36,42 +32,18 @@ class S3DatasetReader:
         key: str = S3_DATASET_KEY,
         region: str = S3_REGION,
         local_fallback: str = DATASET_PATH,
+        s3_access: S3Access | None = None,
     ):
         self.s3_uri = f"s3://{bucket}/{key}"
         self.region = region
         self.local_fallback = local_fallback
+        self._s3 = s3_access or shared_s3_access(region)
         self._table_cache: Optional[pa.Table] = None
-        self._s3_fs = None
-        self._s3_available: Optional[bool] = None  # unknown until the first attempt
-        self._s3_retry_after = 0.0
-
-    def _s3_filesystem(self):
-        """Return the shared S3 filesystem, or None while S3 is known to be unavailable."""
-        if self._s3_available is False and time.monotonic() < self._s3_retry_after:
-            return None
-        if self._s3_fs is None:
-            try:
-                import s3fs
-                self._s3_fs = s3fs.S3FileSystem(
-                    anon=False, client_kwargs={"region_name": self.region}
-                )
-            except Exception as e:
-                self._mark_s3_unavailable(e)
-                return None
-        return self._s3_fs
-
-    def _mark_s3_unavailable(self, error: Exception) -> None:
-        logger.warning(
-            "[S3DatasetReader] S3 unavailable (%s). Using local data for the next %.0fs.",
-            error, S3_RETRY_COOLDOWN_S,
-        )
-        self._s3_available = False
-        self._s3_retry_after = time.monotonic() + S3_RETRY_COOLDOWN_S
 
     def _try_s3_read(
         self, columns: Optional[list[str]] = None, limit: Optional[int] = None
     ) -> Optional[pa.Table]:
-        fs = self._s3_filesystem()
+        fs = self._s3.filesystem()
         if fs is None:
             return None
         try:
@@ -80,10 +52,10 @@ class S3DatasetReader:
             else:
                 scanner = ds.dataset(self.s3_uri, format="parquet", filesystem=fs).scanner(columns=columns)
                 table = scanner.head(limit)
-            self._s3_available = True
+            self._s3.mark_available()
             return table
         except Exception as e:
-            self._mark_s3_unavailable(e)
+            self._s3.mark_unavailable(e)
             return None
 
     def _try_local_read(

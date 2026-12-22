@@ -1,22 +1,14 @@
 """XGBoost-based prediction tools for fast first-pass estimates."""
 import os
-from functools import lru_cache
 
-import joblib
 import pandas as pd
 from strands import tool
 
 from src.config.agent_config import MODEL_ARTIFACTS_PATH
 from src.models.features import FEATURE_COLUMNS, encode_categorical
+from src.models.serve import load_model
 
 MODEL_PATH = MODEL_ARTIFACTS_PATH
-
-
-@lru_cache(maxsize=4)
-def _load_model(model_file: str, mtime: float):
-    """Load the model once per (path, mtime): a retrained file is picked up
-    without a restart, and joblib.load per call (~50-100ms) is avoided."""
-    return joblib.load(model_file)
 
 
 @tool
@@ -33,7 +25,7 @@ def predict_loss(
     model_file = os.path.join(MODEL_PATH, "xgboost_loss_model.joblib")
     if not os.path.exists(model_file):
         return {"error": "Model not trained yet. Run: python -m src.models.train"}
-    model = _load_model(model_file, os.path.getmtime(model_file))
+    model = load_model(model_file)
     pol_enc = encode_categorical("polarization", polarization)
     dep_enc = encode_categorical("deposition_method", deposition_method)
     etch_enc = encode_categorical("etch_method", etch_method)

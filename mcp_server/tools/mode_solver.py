@@ -8,12 +8,7 @@ _modesolverpy_compat.install()
 import modesolverpy.mode_solver as ms  # noqa: E402  (must follow the shim)
 import modesolverpy.structure as st  # noqa: E402
 
-from mcp_server.config import (  # noqa: E402
-    MATERIAL_INDEX,
-    DEFAULT_X_STEP_UM,
-    DEFAULT_Y_STEP_UM,
-    DEFAULT_BOUNDARY_UM,
-)
+from mcp_server.config import MATERIAL_INDEX, DEFAULT_BOUNDARY_UM  # noqa: E402
 from mcp_server.schemas.waveguide import ModeSolverInput, ModeSolverOutput  # noqa: E402
 
 # modesolverpy labels each solved mode by its dominant transverse E component.
@@ -24,11 +19,11 @@ _GROUP_INDEX_DELTA_UM = 0.001
 
 
 class WaveguideSolver:
-    """Wraps modesolverpy to solve waveguide eigenmodes."""
+    """Wraps modesolverpy to solve waveguide eigenmodes.
 
-    def __init__(self, x_step: float = DEFAULT_X_STEP_UM, y_step: float = DEFAULT_Y_STEP_UM):
-        self.x_step = x_step
-        self.y_step = y_step
+    Stateless: the grid step comes from each request (ModeSolverInput.grid_step_um),
+    so one instance can serve concurrent calls.
+    """
 
     def _get_refractive_index(self, material: str) -> float:
         key = material.strip()
@@ -41,8 +36,8 @@ class WaveguideSolver:
         height_um = params.height_nm / 1000.0
         return st.RidgeWaveguide(
             wavelength=wavelength_um,
-            x_step=self.x_step,
-            y_step=self.y_step,
+            x_step=params.grid_step_um,
+            y_step=params.grid_step_um,
             wg_height=height_um,
             wg_width=params.width_um,
             sub_height=DEFAULT_BOUNDARY_UM,
@@ -72,12 +67,29 @@ class WaveguideSolver:
             f"modes of this geometry; increase num_modes"
         )
 
+    def _group_index(self, params: ModeSolverInput, wl_um: float, n_eff: float,
+                     n_core: float, n_clad: float) -> float:
+        """n_g = n_eff - λ dn_eff/dλ from a second solve at λ + 1 nm.
+
+        This second eigen-solve costs as much as the first; warm-starting it
+        from the first solution's eigenvector was measured to be slower, not
+        faster, so it is simply skipped when the caller does not need n_g.
+        """
+        structure_plus = self._build_structure(params, wl_um + _GROUP_INDEX_DELTA_UM, n_core, n_clad)
+        solver_plus, index_plus = self._solve_polarized(
+            structure_plus, params.polarization, params.num_modes
+        )
+        n_eff_plus = float(np.real(solver_plus.n_effs[index_plus]))
+        dn_dwl = (n_eff_plus - n_eff) / _GROUP_INDEX_DELTA_UM
+        return float(n_eff - wl_um * dn_dwl)
+
     def solve(self, params: ModeSolverInput) -> ModeSolverOutput:
-        """Run fully vectorial eigenmode expansion for the given waveguide geometry."""
+        """Run the fully vectorial finite-difference eigenmode solve for the given geometry."""
         n_core = self._get_refractive_index(params.core_material)
         n_clad = self._get_refractive_index(params.cladding_material)
         wl_um = params.wavelength_nm / 1000.0
         height_um = params.height_nm / 1000.0
+        step = params.grid_step_um
 
         structure = self._build_structure(params, wl_um, n_core, n_clad)
         solver, index = self._solve_polarized(structure, params.polarization, params.num_modes)
@@ -103,17 +115,14 @@ class WaveguideSolver:
 
         threshold = np.max(intensity) / (np.e ** 2)
         above_threshold = intensity >= threshold
-        x_extent = np.sum(np.any(above_threshold, axis=0)) * self.x_step
-        y_extent = np.sum(np.any(above_threshold, axis=1)) * self.y_step
+        x_extent = np.sum(np.any(above_threshold, axis=0)) * step
+        y_extent = np.sum(np.any(above_threshold, axis=1)) * step
         mfd_um = float(np.sqrt(x_extent * y_extent))
 
-        structure_plus = self._build_structure(params, wl_um + _GROUP_INDEX_DELTA_UM, n_core, n_clad)
-        solver_plus, index_plus = self._solve_polarized(
-            structure_plus, params.polarization, params.num_modes
+        group_index = (
+            self._group_index(params, wl_um, n_eff, n_core, n_clad)
+            if params.include_group_index else None
         )
-        n_eff_plus = float(np.real(solver_plus.n_effs[index_plus]))
-        dn_dwl = (n_eff_plus - n_eff) / _GROUP_INDEX_DELTA_UM
-        group_index = float(n_eff - wl_um * dn_dwl)
 
         return ModeSolverOutput(
             n_eff=n_eff,
@@ -121,5 +130,6 @@ class WaveguideSolver:
             mfd_um=mfd_um,
             group_index=group_index,
             te_fraction=te_fraction,
+            grid_step_um=step,
             mode_profile_path=None,
         )

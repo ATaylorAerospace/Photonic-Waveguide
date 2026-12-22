@@ -85,12 +85,28 @@ class TestS3DatasetReader:
         assert len(df) == 2
 
     def test_failed_s3_attempt_is_not_retried_immediately(self, csv_path):
+        from mcp_server.storage.s3_access import S3Access
         from mcp_server.storage.s3_dataset import S3DatasetReader
-        reader = S3DatasetReader(bucket="nonexistent-bucket", local_fallback=csv_path)
+        access = S3Access(region="us-west-2")
+        reader = S3DatasetReader(bucket="nonexistent-bucket", local_fallback=csv_path,
+                                 s3_access=access)
         reader.read_columns(["width_um"])
-        assert reader._s3_available is False
-        assert reader._s3_filesystem() is None  # within the cool-down window
+        assert access.available is False
+        assert access.filesystem() is None  # within the cool-down window
         assert reader._try_s3_read(columns=["width_um"]) is None
+
+    def test_readers_share_the_s3_cooldown(self, csv_path):
+        from mcp_server.storage.s3_access import S3Access
+        from mcp_server.storage.s3_dataset import S3DatasetReader
+        from mcp_server.storage.s3_tables import S3TablesQuery
+        access = S3Access(region="us-west-2")
+        S3DatasetReader(bucket="nonexistent-bucket", local_fallback=csv_path,
+                        s3_access=access).read_columns(["width_um"])
+        assert access.available is False
+        # The second reader must not probe S3 again: it goes straight to the CSV.
+        query = S3TablesQuery(bucket="nonexistent-bucket", local_fallback=csv_path,
+                              s3_access=access)
+        assert len(query.query(limit=10)) == 3
 
 
 class TestS3TablesQuery:

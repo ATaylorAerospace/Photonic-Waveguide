@@ -1,10 +1,10 @@
 """Model evaluation and metrics."""
-import joblib
 import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 from src.models.features import prepare_features_and_target
+from src.models.serve import load_model
 
 
 def evaluate_model(model_path: str, test_data_path: str) -> dict:
@@ -12,7 +12,7 @@ def evaluate_model(model_path: str, test_data_path: str) -> dict:
 
     Returns a dictionary containing `r2`, `mae`, `rmse`, and `num_samples`.
     """
-    model = joblib.load(model_path)
+    model = load_model(model_path)
     df = pd.read_csv(test_data_path)
     X, y, missing = prepare_features_and_target(df)
     if missing:

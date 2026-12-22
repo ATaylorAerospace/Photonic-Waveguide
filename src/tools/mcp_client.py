@@ -4,8 +4,14 @@ import concurrent.futures
 import json
 
 from fastmcp import Client
+from fastmcp.client.auth import BearerAuth
 
-from src.config.agent_config import MCP_SERVER_URL
+from src.config.agent_config import MCP_CLIENT_TIMEOUT_S, MCP_SERVER_TOKEN, MCP_SERVER_URL
+
+
+def _make_client() -> Client:
+    auth = BearerAuth(MCP_SERVER_TOKEN) if MCP_SERVER_TOKEN else None
+    return Client(MCP_SERVER_URL, auth=auth, timeout=MCP_CLIENT_TIMEOUT_S)
 
 
 def _unwrap_result(result) -> dict:
@@ -29,7 +35,7 @@ def _unwrap_result(result) -> dict:
 
 
 async def _call(tool_name: str, params: dict) -> dict:
-    async with Client(MCP_SERVER_URL) as client:
+    async with _make_client() as client:
         return _unwrap_result(await client.call_tool(tool_name, params))
 
 

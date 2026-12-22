@@ -10,7 +10,9 @@ import os
 
 from fastmcp import FastMCP
 
+from mcp_server.auth import build_auth
 from mcp_server.config import (
+    DEFAULT_GRID_STEP_UM,
     DEFAULT_HEIGHT_RANGE_NM,
     DEFAULT_LAYER,
     DEFAULT_LEARNING_RATE,
@@ -21,6 +23,7 @@ from mcp_server.config import (
     DEFAULT_WIDTH_RANGE_UM,
     MCP_SERVER_HOST,
     MCP_SERVER_PORT,
+    MCP_SERVER_TOKEN,
 )
 from mcp_server.schemas.waveguide import (
     InverseDesignInput,
@@ -41,6 +44,7 @@ mcp = FastMCP(
         "Backed by a hybrid storage layer: DynamoDB simulation cache, "
         "S3 Express One Zone Parquet bulk data, and S3 Tables SQL queries."
     ),
+    auth=build_auth(MCP_SERVER_TOKEN),
 )
 
 _solver = WaveguideSolver()
@@ -58,8 +62,10 @@ def solve_waveguide_mode(
     wavelength_nm: float = DEFAULT_WAVELENGTH_NM,
     polarization: str = DEFAULT_POLARIZATION,
     num_modes: int = 1,
+    grid_step_um: float = DEFAULT_GRID_STEP_UM,
+    include_group_index: bool = True,
 ) -> dict:
-    """Compute waveguide eigenmode properties using fully vectorial EME.
+    """Compute waveguide eigenmode properties with a fully vectorial finite-difference solver.
 
     Returns effective refractive index (n_eff), optical confinement factor,
     mode field diameter (MFD), group index, and the TE field fraction of the
@@ -67,8 +73,10 @@ def solve_waveguide_mode(
     conditions. The lowest-order mode of the requested polarization is
     reported.
 
-    Results are cached in DynamoDB — repeated calls for the same geometry
-    return in sub-10ms without re-running the eigenmode solver.
+    Cost: one eigen-solve takes ~12 s at the default 20 nm grid and ~2 s at
+    40 nm; the group index needs a second solve at wavelength + 1 nm, so set
+    include_group_index=False when n_g is not needed. Results are cached in
+    DynamoDB — repeated calls for the same inputs return in milliseconds.
 
     Args:
         width_um: Waveguide core width in microns (e.g. 1.5)
@@ -78,6 +86,8 @@ def solve_waveguide_mode(
         wavelength_nm: Operating wavelength in nm (e.g. 1550)
         polarization: "TE" or "TM"
         num_modes: Number of modes to solve (1-10)
+        grid_step_um: Finite-difference grid step in microns (0.005-0.2); 0.02 resolves n_eff to ~1e-4
+        include_group_index: Also compute the group index (doubles the solve time)
     """
     # Validate before touching the cache: invalid inputs must never be served
     # from (or written to) the cache, and the validated dump gives every
@@ -86,7 +96,8 @@ def solve_waveguide_mode(
         width_um=width_um, height_nm=height_nm,
         core_material=core_material, cladding_material=cladding_material,
         wavelength_nm=wavelength_nm, polarization=polarization,
-        num_modes=num_modes,
+        num_modes=num_modes, grid_step_um=grid_step_um,
+        include_group_index=include_group_index,
     )
     raw_params = params.model_dump()
     cached = _cache.get("solve_waveguide_mode", raw_params)

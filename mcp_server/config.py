@@ -19,10 +19,14 @@ DEFAULT_POLARIZATION = "TE"
 # image does so, since the agent container must reach it).
 MCP_SERVER_HOST = os.getenv("MCP_SERVER_HOST", "127.0.0.1")
 MCP_SERVER_PORT = int(os.getenv("MCP_SERVER_PORT", "8000"))
+# Static bearer token clients must present (see mcp_server/auth.py). Unset
+# means no authentication, which is only appropriate on loopback.
+MCP_SERVER_TOKEN = os.getenv("MCP_SERVER_TOKEN") or None
 
-# Solver grid defaults
-DEFAULT_X_STEP_UM = 0.02
-DEFAULT_Y_STEP_UM = 0.02
+# Solver grid defaults. 20 nm resolves n_eff to ~1e-4 for a 1.5 um x 400 nm
+# SiN core (30 nm agrees to the same level; 40 nm is ~0.01 off) and takes
+# ~12 s per eigen-solve on a 4-core machine; 40 nm takes ~2 s.
+DEFAULT_GRID_STEP_UM = 0.02
 DEFAULT_BOUNDARY_UM = 2.0
 
 # Optimization defaults
