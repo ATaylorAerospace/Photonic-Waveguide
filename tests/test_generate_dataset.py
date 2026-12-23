@@ -61,3 +61,17 @@ def test_dataset_card_lists_the_generated_columns():
     front_matter = yaml.safe_load(card.split("---")[1])
     assert [f["name"] for f in front_matter["dataset_info"]["features"]] == COLUMNS
     assert front_matter["dataset_size"] == 90_000
+
+
+def test_analysis_prompt_names_real_columns():
+    # The analysis agent builds queries from the column names in its prompt.
+    import re
+
+    from src.agents.system_prompts import ANALYSIS_PROMPT
+    from src.models.features import normalize_dataset_columns
+
+    columns = set(normalize_dataset_columns(generate(rows=50, seed=1)).columns)
+    named = set(re.findall(r"\b[a-z]+(?:_[A-Za-z0-9]+)+\b", ANALYSIS_PROMPT))
+    assert named, "prompt should name dataset columns"
+    assert named <= columns, f"not in the dataset: {sorted(named - columns)}"
+    assert "yield issues" not in ANALYSIS_PROMPT

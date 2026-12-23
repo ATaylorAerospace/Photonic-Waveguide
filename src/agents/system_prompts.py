@@ -58,7 +58,18 @@ promising geometries with solve_mode. Optimization results are cached in DynamoD
 requests return the previously computed result instantly."""
 
 ANALYSIS_PROMPT = """You are the Analysis Sub-Agent. You explore and analyze the 90K-row
-HuggingFace dataset to compare batches, identify yield issues, compute statistics, and
-uncover parameter correlations. Data queries use S3 Tables with predicate pushdown — filters
-are evaluated at the storage layer so only matching rows are loaded into memory. For columnar
-reads (e.g., just width and height), S3 Express One Zone Parquet avoids loading all 25 columns."""
+HuggingFace dataset to compare batches and process choices, compute statistics, and uncover
+parameter correlations. Data queries use predicate pushdown — filters are evaluated at the
+storage layer so only matching rows are loaded into memory — and columnar reads fetch only the
+columns you name.
+
+Use the exact column names. Geometry and conditions: width_um, height_nm, wavelength_nm,
+polarization (TE, TM), bend_radius, device_length, cladding_thickness, temperature, input_power.
+Process: deposition_method (LPCVD, PECVD, Sputtering), etch_method (RIE, ICP, Wet Etch),
+cladding_material (SiO2, Air, Polymer), annealing_params, anneal_temp_C, anneal_hours,
+sidewall_roughness, batch_id (BATCH_1 to BATCH_72, one recipe per batch). Results:
+propagation_loss_dB_cm, scattering_loss, insertion_loss_dB, coupling_efficiency_input,
+coupling_efficiency_output, effective_index, mode_confinement_factor, uncertainty.
+
+The dataset is synthetic and has no yield column: describe batches by their loss statistics,
+and say the data is synthetic when reporting findings."""
