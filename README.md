@@ -5,7 +5,7 @@
 [![CI](https://github.com/ATaylorAerospace/Photonic-Waveguide/actions/workflows/ci.yml/badge.svg)](https://github.com/ATaylorAerospace/Photonic-Waveguide/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
 [![AWS](https://img.shields.io/badge/AWS-Bedrock%20AgentCore-orange.svg)](https://aws.amazon.com/bedrock/)
-[![Dataset](https://img.shields.io/badge/HuggingFace-90K%20rows-yellow.svg)](https://huggingface.co/datasets/Taylor658/SiN-photonic-waveguide-loss-efficiency)
+[![Dataset](https://img.shields.io/badge/HuggingFace-90K%20rows%20·%20v2.0.0-yellow.svg)](https://huggingface.co/datasets/Taylor658/SiN-photonic-waveguide-loss-efficiency)
 [![MCP](https://img.shields.io/badge/MCP-FastMCP%20Server-green.svg)](https://github.com/jlowin/fastmcp)
 [![Contact A Taylor](https://img.shields.io/badge/Contact-A%20Taylor-brightgreen.svg?logo=mail.ru&logoColor=white)](https://ataylor.getform.com/5w8wz)
 
@@ -34,11 +34,31 @@ Designing high-performance silicon nitride photonic waveguides is a complex, ite
 * **🔬 Solve waveguide modes** — compute n_eff, optical confinement, mode field diameter, and group index with a fully vectorial finite-difference eigenmode solver (modesolverpy); repeated geometries are served from the DynamoDB cache in milliseconds.
 * **⚡ Inverse design** — find optimal waveguide geometry via gradient-based optimization using automatic differentiation (JAX), not brute-force search.
 * **🏭 Generate fabrication masks** — produce GDSII layout files automatically using gdsfactory (generic PDK), with inverse-taper edge couplers or grating couplers for I/O.
-* **🔮 Fast-pass ML predictions** — an XGBoost model trained on the 90K configurations returns an instant propagation-loss estimate together with its held-out validation score. On the current synthetic dataset that score is about zero (see the note below), so treat the estimate as the dataset average, not a design-specific prediction.
+* **🔮 Fast-pass ML predictions** — an XGBoost model trained on the 90K configurations returns an instant propagation-loss estimate together with its held-out validation score (R² ≈ 0.74 on dataset version 2.0.0).
 * **📊 Analyze fabrication data** — compare batches, identify yield issues, and uncover parameter correlations from the dataset.
 * **🧪 Explain physics** — provide analytical photonic calculations and domain knowledge on demand.
 
-> ⚠️ **Note:** This dataset is synthetic — predictions are based on synthetic training data and may differ from real foundry results. In the published data, propagation loss does not depend on geometry or process (its mean is about 2.54 dB/cm for every deposition method, etch and anneal), so the XGBoost model's held-out R² is about 0. `predict_loss` reports that score and a warning with each prediction; use the physics tools for design decisions.
+> ⚠️ **Note:** This dataset is synthetic — predictions are based on synthetic training data and may differ from real foundry results. In version 2.0.0 the loss, effective index and confinement columns are derived from geometry, process and operating conditions (see [The Dataset](#-the-dataset)), so the XGBoost model has real structure to learn; `predict_loss` still reports its validation score with every prediction and warns when it is low. Use the physics tools for design decisions.
+
+---
+
+## 📦 The Dataset
+
+The agent's analysis and prediction tools run on the [SiN Photonic Waveguide Loss & Efficiency dataset](https://huggingface.co/datasets/Taylor658/SiN-photonic-waveguide-loss-efficiency): 90,000 synthetic rows × 25 columns, **version 2.0.0**.
+
+| | Version 1.x | Version 2.0.0 (current) |
+| --- | --- | --- |
+| **Propagation loss** | Random; unrelated to the design | Scattering + absorption + bend + leakage, from the inputs |
+| **Effective index, confinement** | Unrelated to geometry | Effective-index model of the core (within 1% of the eigenmode solver for the reference core) |
+| **Batches** | 50, each mixing every recipe | 72, one deposition × etch × anneal recipe each |
+| **Validation checks passed** | 15 of 30 | 30 of 30 |
+| **XGBoost held-out R²** | ≈ 0 | ≈ 0.74 |
+
+* **Same layout:** column names, units and category values are unchanged from 1.x, so `data/download_dataset.py` and the query tools work as before.
+* **Reproducible:** `data/generate_dataset.py` rebuilds the file from a fixed seed, and `data/validate_dataset.py` runs 30 checks before it is published.
+* **Dataset card:** the card shown on HuggingFace is kept in `data/huggingface/README.md`.
+
+If you downloaded the dataset before version 2.0.0, re-run `python data/download_dataset.py` and retrain with `python -m src.models.train`.
 
 ---
 
@@ -345,6 +365,7 @@ Photonic-Waveguide/
 │   ├── download_dataset.py         # Fetch dataset from HuggingFace
 │   ├── generate_dataset.py         # Regenerate the dataset from a physics-informed model
 │   ├── validate_dataset.py         # 30 consistency checks to run before publishing
+│   ├── huggingface/README.md       # Source of the HuggingFace dataset card
 │   └── README.md                   # Data dictionary and notes
 │
 ├── src/
@@ -589,17 +610,23 @@ export S3_TABLES_TABLE=waveguide_measurements
 
 ## 🔧 Recent Fixes & Performance Improvements
 
+### Round 7 — dataset version 2.0.0
+
+* **Published dataset regenerated:** the HuggingFace dataset is now version 2.0.0, produced by `data/generate_dataset.py`. Loss, effective index and confinement follow from the inputs, each of the 72 batches has one recipe, and every row is labelled `Synthetic`.
+* **Model score:** the XGBoost model's held-out R² rises from about 0 to about 0.74, so `predict_loss` now separates designs instead of returning the dataset average.
+* **Dataset card in the repo:** `data/huggingface/README.md` is the source of the HuggingFace card, and a test keeps its column list in step with the generator.
+
 ### Round 6 — a dataset the model can learn from
 
 * **Generator:** `data/generate_dataset.py` rebuilds the 90,000-row dataset with the same columns and categories, deriving effective index, confinement and every loss term from the inputs (see `data/README.md`). It is reproducible from its seed.
-* **Validator:** `data/validate_dataset.py` runs 30 checks before publishing. The generated data passes all of them; the currently published file passes 15.
-* **Result:** trained on the generated data, the repository's XGBoost model reaches a held-out R² of about 0.74 (about 0 on the published file) and its predictions separate designs. The note above about the published data applies until the new file is uploaded to HuggingFace.
+* **Validator:** `data/validate_dataset.py` runs 30 checks before publishing. The generated data passes all of them; the version 1 file passed 15.
+* **Result:** trained on the generated data, the repository's XGBoost model reaches a held-out R² of about 0.74 (about 0 on the version 1 file) and its predictions separate designs.
 
 ### Round 5 — the code now matches the published dataset
 
 * **Column names:** the code expected `width_um`, `propagation_loss_dB_cm`, `anneal_temp_C`… but the HuggingFace dataset publishes `waveguide_width`, `propagation_loss`, a single `annealing_params` string, and so on. Training stopped with "Missing required columns" and `query_low_loss_waveguides` filtered on a column that did not exist. `data/download_dataset.py` now writes the names the code uses (keeping every original column), and training accepts the dataset in either form.
 * **Category values:** the encodings listed HDPCVD, ICP-RIE, Wet and SiN, none of which occur in the data, while the real Sputtering, ICP, Wet Etch and Polymer silently fell back to another category's code. The encodings now cover exactly the published values, and an unknown value is an error in training and in `predict_loss`.
-* **Honest predictions:** training records the held-out R² next to the model and `predict_loss` returns it, with a warning when it is low. On the published data it is about 0, because propagation loss there does not vary with the inputs.
+* **Honest predictions:** training records the held-out R² next to the model and `predict_loss` returns it, with a warning when it is low. On the version 1 data it was about 0, because propagation loss there did not vary with the inputs.
 * **Glue table:** the schema in `storage-stack.yaml` now lists all 27 columns of the downloaded file in order (it listed 12, one of which did not exist).
 * Verified end to end against the real 90,000-row download: the download script, training, `predict_loss`, and the dataset query tools.
 

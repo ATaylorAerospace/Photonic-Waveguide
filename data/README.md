@@ -4,7 +4,7 @@
 
 - **Source:** [HuggingFace — Taylor658/SiN-photonic-waveguide-loss-efficiency](https://huggingface.co/datasets/Taylor658/SiN-photonic-waveguide-loss-efficiency)
 - **Size:** 90,000 rows × 25 columns
-- **Type:** Synthetic
+- **Type:** Synthetic (version 2.0.0, physics-informed)
 
 ### Download
 
@@ -44,7 +44,7 @@ aws s3 cp parquet_cache/dataset.parquet \
 ### Columns
 
 The dataset covers waveguide geometry, fabrication parameters, and performance metrics.
-Refer to the HuggingFace dataset card for the full data dictionary.
+Refer to the HuggingFace dataset card (source: `huggingface/README.md`) for the full data dictionary.
 
 The published dataset names its columns without units. `download_dataset.py` renames the
 ones the code uses and splits the anneal recipe, keeping every other column as published
@@ -61,22 +61,28 @@ ones the code uses and splits the anneal recipe, keeping every other column as p
 
 Categorical values in the data: `deposition_method` LPCVD / PECVD / Sputtering,
 `etch_method` RIE / ICP / Wet Etch, `cladding_material` SiO2 / Air / Polymer,
-`polarization` TE / TM, and 50 batches `BATCH_1` … `BATCH_50`.
+`polarization` TE / TM, and 72 batches `BATCH_1` … `BATCH_72`, each with a single
+deposition, etch and anneal.
 
-> ℹ️ In this dataset `propagation_loss` does not vary with geometry or process: its mean is
-> about 2.54 dB/cm for every deposition method, etch and anneal. A model trained on those
-> inputs therefore scores a held-out R² of about 0 and predicts roughly the dataset average.
-> `python -m src.models.train` prints the score and `predict_loss` reports it with every
-> prediction.
+### Version 2.0.0: values derived from the inputs
 
-### Regenerating the dataset
+Version 1 of the dataset sampled every column independently, so propagation loss did not vary
+with geometry or process and a model trained on it scored a held-out R² of about 0. Version
+2.0.0 keeps the same 25 columns and category values but derives the performance columns from
+the inputs: effective index and confinement from an effective-index model of the core,
+scattering from sidewall roughness, absorption from the deposition method and anneal, bend
+loss from the bend radius, and insertion loss from propagation loss, length and the coupling
+efficiencies. Only guided geometries are kept and every row is labelled `Synthetic`.
 
-Because the published values carry no signal, `generate_dataset.py` rebuilds the dataset with
-the same 25 columns and category values but with the performance columns derived from the
-inputs: effective index and confinement from an effective-index model of the core, scattering
-from sidewall roughness, absorption from the deposition method and anneal, bend loss from the
-bend radius, and insertion loss from propagation loss, length and the coupling efficiencies.
-Each of its 72 batches has one fabrication recipe, and every row is labelled `Synthetic`.
+On version 2.0.0 the repository's XGBoost model reaches a held-out R² of about 0.74 from its
+nine design and process inputs. `python -m src.models.train` prints the score and
+`predict_loss` reports it with every prediction, adding a warning if it is low (as it would
+be on a stale version 1 download — re-run `download_dataset.py` to refresh).
+
+### Regenerating and publishing the dataset
+
+The dataset is produced by `generate_dataset.py` (reproducible from its seed) and checked by
+`validate_dataset.py` before it is published:
 
 ```bash
 python generate_dataset.py                 # 90,000 rows -> generated/SiN-photonic-waveguide-loss-efficiency.csv
@@ -85,15 +91,18 @@ python validate_dataset.py generated/SiN-photonic-waveguide-loss-efficiency.csv
 
 `validate_dataset.py` runs 30 checks (layout, category values, physical consistency, expected
 trends, and that the code's own model can learn from the data) and exits non-zero if any
-fails. The generated data passes all 30 with a held-out R² of about 0.74; the currently
-published file passes 15. To publish, upload the generated CSV under the same filename and
-update the dataset card:
+fails. Version 2.0.0 passes all 30; version 1 passed 15.
+
+`huggingface/README.md` is the source of the dataset card shown on HuggingFace. To publish a
+new version, upload the CSV under its existing filename together with the card:
 
 ```bash
 hf auth login
 hf upload Taylor658/SiN-photonic-waveguide-loss-efficiency \
   generated/SiN-photonic-waveguide-loss-efficiency.csv SiN-photonic-waveguide-loss-efficiency.csv \
   --repo-type dataset
+hf upload Taylor658/SiN-photonic-waveguide-loss-efficiency \
+  huggingface/README.md README.md --repo-type dataset
 ```
 
 If the `datasets` download fails behind a proxy that blocks Hugging Face's Xet storage host,
