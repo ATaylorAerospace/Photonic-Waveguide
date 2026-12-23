@@ -49,3 +49,15 @@ def test_validator_rejects_independently_sampled_columns(dataset):
 def test_validator_reports_a_missing_column(dataset):
     results = validate(dataset.drop(columns=["batch_id"]))
     assert results == [("columns match the published layout", False, results[0][2])]
+
+
+def test_dataset_card_lists_the_generated_columns():
+    # data/huggingface/README.md is uploaded as the HuggingFace dataset card;
+    # its declared features must match what the generator writes.
+    yaml = pytest.importorskip("yaml")
+    from pathlib import Path
+
+    card = (Path(__file__).resolve().parent.parent / "data" / "huggingface" / "README.md").read_text()
+    front_matter = yaml.safe_load(card.split("---")[1])
+    assert [f["name"] for f in front_matter["dataset_info"]["features"]] == COLUMNS
+    assert front_matter["dataset_size"] == 90_000
