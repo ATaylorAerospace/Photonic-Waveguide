@@ -35,7 +35,7 @@ Designing high-performance silicon nitride photonic waveguides is a complex, ite
 * **⚡ Inverse design** — find optimal waveguide geometry via gradient-based optimization using automatic differentiation (JAX), not brute-force search.
 * **🏭 Generate fabrication masks** — produce GDSII layout files automatically using gdsfactory (generic PDK), with inverse-taper edge couplers or grating couplers for I/O.
 * **🔮 Fast-pass ML predictions** — an XGBoost model trained on the 90K configurations returns an instant propagation-loss estimate together with its held-out validation score (R² ≈ 0.74 on dataset version 2.0.0).
-* **📊 Analyze fabrication data** — compare batches, identify yield issues, and uncover parameter correlations from the dataset.
+* **📊 Analyze fabrication data** — compare batches, find the process choices behind high loss, and uncover parameter correlations from the dataset.
 * **🧪 Explain physics** — provide analytical photonic calculations and domain knowledge on demand.
 
 > ⚠️ **Note:** This dataset is synthetic — predictions are based on synthetic training data and may differ from real foundry results. In version 2.0.0 the loss, effective index and confinement columns are derived from geometry, process and operating conditions (see [The Dataset](#-the-dataset)), so the XGBoost model has real structure to learn; `predict_loss` still reports its validation score with every prediction and warns when it is low. Use the physics tools for design decisions.
@@ -68,7 +68,7 @@ If you downloaded the dataset before version 2.0.0, re-run `python data/download
 | --- | --- | --- |
 | **Accuracy** | Limited to training data distribution | Wave optics solved directly for the requested configuration |
 | **Optimization** | No true gradient-based inverse design | JAX autodiff drives the geometry to the target; a `converged` flag reports a miss |
-| **Fabrication** | No layout output | GDSII files ready for foundry submission |
+| **Fabrication** | No layout output | GDSII layout files written by gdsfactory (generic PDK; map to a foundry PDK before tape-out) |
 | **Compute** | Expensive retraining cycles | Deterministic calculations, cached per geometry |
 | **Explainability** | Black-box predictions | Full mode profiles and convergence history |
 | **Validation** | Cannot verify against wave optics | Any prediction or optimized geometry can be checked against the eigenmode solver |
@@ -155,15 +155,15 @@ The same suite runs in GitHub Actions on every push and pull request (`.github/w
 | 🏭 Mask Generation | gdsfactory + gdstk (GDSII Layout) |
 | 🔌 Tool Protocol | FastMCP (Model Context Protocol) over HTTP, optional bearer token |
 | 📈 Visualization | matplotlib (PNG charts from query results) |
-| ☁️ Infrastructure | Amazon Bedrock AgentCore |
+| ☁️ Infrastructure | Amazon Bedrock AgentCore (Runtime entrypoint included; other services planned) |
 | 📊 Fast Estimation | XGBoost, scikit-learn (first-pass predictions) |
 | 📦 Bulk Data | Amazon S3 Express One Zone (Apache Parquet) |
 | ⚡ Simulation Cache | Amazon DynamoDB (sub-10ms point lookups) |
-| 🔎 Dataset Queries | Amazon S3 Tables (SQL over Parquet in S3) |
-| 🔍 Observability | OpenTelemetry + CloudWatch |
+| 🔎 Dataset Queries | PyArrow predicate pushdown over Parquet in S3 (Glue table provisioned for SQL engines) |
+| 🔍 Observability | OpenTelemetry + CloudWatch (planned) |
 | 🐳 Deployment | Docker + AgentCore Runtime |
-| 🗄️ Vector Store | Amazon OpenSearch Serverless |
-| 🔐 Identity | Amazon Cognito via AgentCore Identity |
+| 🗄️ Vector Store | Amazon OpenSearch Serverless (planned) |
+| 🔐 Identity | Amazon Cognito via AgentCore Identity (planned) |
 
 ---
 
@@ -213,7 +213,7 @@ The application uses a **physics first MCP architecture** where deterministic Py
 
 **⚡ Layer 2 — FastMCP Physics Server:** Three deterministic physics tools — **modesolverpy** for eigenmode solving, **JAX** for gradient-based inverse design, and **gdsfactory** for GDSII mask generation — served via a single FastMCP server.
 
-**☁️ Layer 3 — Amazon Bedrock AgentCore:** Production infrastructure — serverless Runtime, persistent Memory, MCP-based Gateway, natural-language Policy guardrails, Cognito Identity, and CloudWatch Observability.
+**☁️ Layer 3 — Amazon Bedrock AgentCore:** Production infrastructure. The serverless Runtime is wired up today through `src/agents/agentcore_app.py`; persistent Memory, the MCP-based Gateway, natural-language Policy guardrails, Cognito Identity, and CloudWatch Observability are planned.
 
 ---
 
@@ -275,18 +275,21 @@ Individual results from `modesolverpy` runs and `gdsfactory` layout paths are st
 │  DynamoDB Table: photonic-simulation-cache-dev           │
 │                                                          │
 │  PK: geometry_hash (SHA-256 of sorted params)           │
-│  SK: "MODE#1550nm#TE" | "OPTIM#prop_loss#0.2" | "GDS"  │
+│  SK: "MODE#1550.0nm#TE" | "OPTIM#propagation_loss#0.2"  │
+│      | "GDS#edge_coupler"                               │
 │                                                          │
 │  Attributes:                                             │
-│    n_eff, confinement_factor, mfd_um, group_index       │
-│    optimized_width_um, optimized_height_nm               │
-│    gds_file_path, created_at, ttl                        │
+│    result  (the tool's full output, as JSON)            │
+│    params  (the validated inputs, as JSON)              │
+│    created_at, ttl                                       │
 └─────────────────────────────────────────────────────────┘
 ```
 
 ### Layer 3: SQL Dataset Queries — Amazon S3 Tables
 
 **S3 Tables** provides a managed table experience directly on top of the Parquet files in S3.
+
+> ℹ️ **Current implementation:** `mcp_server/storage/s3_tables.py` runs these filters with PyArrow's dataset API (predicate and column pushdown) against the Parquet object in the Express bucket, falling back to the local Parquet/CSV copy. The storage stack also registers a Glue table over a copy of the data so SQL engines such as Athena can query it; the `S3_TABLES_DATABASE` / `S3_TABLES_TABLE` settings are reserved for that path and are not read by the server yet.
 
 * **Benefit:** Run SQL-like filters (e.g., `SELECT * WHERE propagation_loss_dB_cm < 2.0 AND polarization = 'TE'`) directly against the HuggingFace dataset stored in S3, without loading it into memory first.
 * **Impact:** Makes the MCP server's knowledge tools much lighter on RAM — the agent's analysis sub-agent can query 90K rows without ever loading the full DataFrame.
@@ -331,8 +334,10 @@ low_loss = dataset.to_table(
 ```
 Photonic-Waveguide/
 ├── README.md                       # Project documentation
+├── LICENSE                         # MIT
 ├── pyproject.toml                  # Python project config
 ├── requirements.txt                # Python dependencies
+├── .gitignore
 ├── .dockerignore                   # Keeps data/models/docs out of the image
 ├── .github/workflows/ci.yml        # Test suite on every push / pull request
 │
@@ -356,7 +361,7 @@ Photonic-Waveguide/
 │   │   ├── cache.py                # DynamoDB simulation cache
 │   │   ├── s3_access.py            # Shared S3 filesystem with failure cool-down
 │   │   ├── s3_dataset.py           # S3 Express One Zone Parquet reader
-│   │   └── s3_tables.py            # S3 Tables SQL query interface
+│   │   └── s3_tables.py            # Filtered dataset queries (PyArrow pushdown)
 │   └── schemas/
 │       ├── __init__.py
 │       └── waveguide.py            # Pydantic I/O models
@@ -392,6 +397,7 @@ Photonic-Waveguide/
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── train.py                # Train regression models
+│   │   ├── features.py             # Shared feature order, encodings and dataset column mapping
 │   │   ├── evaluate.py             # Model evaluation and metrics
 │   │   └── serve.py                # Cached model loading for inference
 │   ├── knowledge_base/
@@ -408,7 +414,7 @@ Photonic-Waveguide/
 │   │   ├── agentcore-stack.yaml    # AgentCore resources
 │   │   ├── bedrock-agent-stack.yaml# Bedrock Agent + KB
 │   │   └── data-stack.yaml         # S3 + OpenSearch
-│   │   └── storage-stack.yaml      # S3 Express + DynamoDB + S3 Tables
+│   │   └── storage-stack.yaml      # S3 + DynamoDB + Glue table + IAM role
 │   ├── cdk/
 │   │   ├── app.py                  # CDK app entry point
 │   │   └── stacks/
@@ -421,6 +427,7 @@ Photonic-Waveguide/
 │
 ├── tests/
 │   ├── test_tools.py               # Unit tests for tools
+│   ├── conftest.py                 # Keeps tests off a locally downloaded dataset
 │   ├── test_agents.py              # Coordinator wiring (direct + sub-agent tools)
 │   ├── test_agentcore_app.py       # AgentCore Runtime entrypoint (stubbed agent)
 │   ├── test_auth.py                # Bearer-token auth against a live FastMCP server
@@ -501,7 +508,7 @@ agent("Compare the average propagation loss across the three deposition methods.
 ### 🧪 Batch QC Query
 
 ```python
-agent("Show me the yield statistics for BATCH_12. "
+agent("Show me the propagation-loss statistics for BATCH_12. "
       "How does it compare to BATCH_23?")
 ```
 
@@ -609,6 +616,12 @@ export S3_TABLES_TABLE=waveguide_measurements
 ---
 
 ## 🔧 Recent Fixes & Performance Improvements
+
+### Round 8 — README accuracy
+
+* Planned AgentCore services (Memory, Gateway, Policy, Identity, Observability) and the vector store are marked as planned; only the Runtime entrypoint is wired up.
+* Dataset queries are described as they work today (PyArrow pushdown over Parquet), and the DynamoDB diagram shows the attributes actually stored.
+* Removed the "yield" wording (the dataset has no yield column) and the "ready for foundry submission" claim (layouts use the generic PDK); the repository layout lists four missing files.
 
 ### Round 7 — dataset version 2.0.0
 
